@@ -1,9 +1,8 @@
 name: Two human reviewers
 # Bot-authored PRs need approvals on the head commit from two distinct humans with push access; the
-# `mrbot/two-human-reviewers` status reports the verdict. Other repositories can call this self-contained
-# workflow using .github/workflow-templates/two-human-reviewers.caller.yml.
-# Fork PRs get a read-only token, so they need a manual run (`pull_request_target` is blocked by default).
-# Never check out PR code, and require code owner review on `.github/workflows/**`.
+# `mrbot/two-human-reviewers` status reports the verdict. Fork PRs get a read-only token, so they need a
+# manual run (`pull_request_target` is blocked by default). Never check out PR code, and require code
+# owner review on `.github/workflows/**`.
 
 on:
   workflow_call:
@@ -50,12 +49,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Count human approvals
-        shell: bash
         env:
+          # github.token rather than secrets.GITHUB_TOKEN so this works without the caller passing
+          # `secrets: inherit`.
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number || inputs.pr }}
-          # Fallbacks also apply when event-triggered runs have no workflow inputs.
+          # `inputs` is empty when this runs on its own repository's PRs rather than being called, so
+          # these fallbacks - not a `default:` on the input - are what actually set the values. Declaring
+          # both would put the same literal in two places, and a `default:` reached only on the called
+          # path is how the two would come to disagree.
           EXEMPT_BOTS: ${{ inputs.exempt-bots || 'dependabot[bot]' }}
           REQUIRED_APPROVALS: ${{ inputs.required-approvals || 2 }}
           STATUS_CONTEXT: mrbot/two-human-reviewers
