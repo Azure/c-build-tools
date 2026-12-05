@@ -65,6 +65,18 @@ parameters:
   - name: pool_name_arm64
     type: string
     default: "Gate-Win-ARM64-v99-build"
+  # Pools of the run_tests jobs, which run the tests from the binaries the build jobs publish
+  # (see build_and_run_tests.yml).
+  - name: pool_name_x64_test
+    type: string
+    default: "Gate-Win-x64-v99-test"
+  - name: pool_name_arm64_test
+    type: string
+    default: "Gate-Win-ARM64-v99-test"
+  # When true, every flavor runs its tests in its build job (see build_and_run_tests.yml).
+  - name: run_tests_on_build_agent
+    type: boolean
+    default: false
 
   # MAX_STAGE for the ARM64 test leg only. x64 always runs ALL; ARM64 test depth
   # is being migrated repo-by-repo, so only the ARM64 leg is caller-settable.
@@ -162,15 +174,18 @@ jobs:
                 enable_hang_watchdog: ${{ parameters.enable_hang_watchdog }}
                 hang_watchdog_name_pattern: ${{ parameters.hang_watchdog_name_pattern }}
                 hang_dump_threshold_sec: ${{ parameters.hang_dump_threshold_sec }}
+                run_tests_on_build_agent: ${{ parameters.run_tests_on_build_agent }}
                 # Per-architecture pool selection AND effective MAX_STAGE.
                 # ARM64 -> arm64_max_stage (default UNIT_TESTS; caller-settable so
                 # repos migrate ARM64 test depth one at a time). x64 -> ALL (run
                 # everything cmake registered). Combined into a single conditional
                 # block so each ARCH_TYPE iteration emits exactly one
-                # pool_name + MAX_STAGE pair.
+                # pool_name + test_pool_name + MAX_STAGE set.
                 ${{ if eq(ARCH_TYPE, 'ARM64') }}:
                   pool_name: ${{ parameters.pool_name_arm64 }}
+                  test_pool_name: ${{ parameters.pool_name_arm64_test }}
                   MAX_STAGE: ${{ parameters.arm64_max_stage }}
                 ${{ else }}:
                   pool_name: ${{ parameters.pool_name_x64 }}
+                  test_pool_name: ${{ parameters.pool_name_x64_test }}
                   MAX_STAGE: ALL

@@ -1,0 +1,80 @@
+# Downloads the test inputs published by publish_test_inputs.yml into $(Build.BinariesDirectory) and
+# rewrites the build agent's source and binaries folders to this agent's folders in the CTest files.
+# The folders differ when the agents' work folders differ (e.g. _work\1 vs _work\3 on reused agents).
+
+parameters:
+  - name: artifact_name
+    type: string
+
+steps:
+  - task: DownloadPipelineArtifact@2
+    displayName: 'Download test inputs'
+    inputs:
+      buildType: 'current'
+      artifactName: '${{ parameters.artifact_name }}'
+      targetPath: '$(Build.BinariesDirectory)'
+
+  - task: PowerShell@2
+    displayName: 'Point the CTest files to this agent'
+    inputs:
+      targetType: 'inline'
+      script: |
+        $ErrorActionPreference = 'Stop'
+        $binariesDirectory = '$(Build.BinariesDirectory)'
+        $origin = Get-Content -Raw -Path (Join-Path $binariesDirectory 'test_inputs_origin.json') | ConvertFrom-Json
+        $moves = @(@(
+          @{ From = $origin.binaries_directory; To = $binariesDirectory }
+          @{ From = $origin.sources_directory; To = '$(Build.SourcesDirectory)' }
+        ) | Where-Object { $_.From -ne $_.To })
+        if ($moves.Count -eq 0) {
+          Write-Host "The build agent used the same folders, nothing to rewrite"
+          exit 0
+        }
+
+        # run_tests_steps.yml rewrites the source paths of the code coverage results with it.
+        if ($origin.sources_directory -ne '$(Build.SourcesDirectory)') {
+          Write-Host "##vso[task.setvariable variable=TEST_INPUTS_ORIGIN_SOURCES_DIRECTORY]$($origin.sources_directory)"
+        }
+
+        # CMake writes forward slashes; native and escaped backslashes are covered as well.
+        $replacements = foreach ($move in $moves) {
+          Write-Host "Rewriting '$($move.From)' to '$($move.To)'"
+          @{ From = $move.From.Replace('\', '\\'); To = $move.To.Replace('\', '\\') }
+          @{ From = $move.From; To = $move.To }
+          @{ From = $move.From.Replace('\', '/'); To = $move.To.Replace('\', '/') }
+        }
+
+        # CTestTestfile.cmake files can include other generated files (e.g. discovered test lists), so the
+        # included files are rewritten as well.
+        $pending = [System.Collections.Generic.Queue[string]]::new()
+        Get-ChildItem -Path $binariesDirectory -Recurse -File -Include 'CTestTestfile.cmake', 'DartConfiguration.tcl' | ForEach-Object { $pending.Enqueue($_.FullName) }
+        $rewritten = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+        while ($pending.Count -gt 0) {
+          $path = $pending.Dequeue()
+          if (-not $rewritten.Add($path)) { continue }
+          $content = [System.IO.File]::ReadAllText($path)
+          foreach ($replacement in $replacements) {
+            $content = $content -ireplace [regex]::Escape($replacement.From), $replacement.To.Replace('$', '$$')
+          }
+          [System.IO.File]::WriteAllText($path, $content, [System.Text.UTF8Encoding]::new($false))
+          foreach ($match in [regex]::Matches($content, '(?im)^\s*include\s*\(\s*"?([^")]+?)"?\s*\)')) {
+            $included = $match.Groups[1].Value.Replace('/', '\')
+            if (Test-Path -LiteralPath $included -PathType Leaf) { $pending.Enqueue((Resolve-Path -LiteralPath $included).Path) }
+          }
+        }
+        Write-Host "Rewrote $($rewritten.Count) CTest files"
+
+        # A path of the build agent left in a CTest file would run tests from another folder of this agent.
+        $leftovers = foreach ($path in $rewritten) {
+          $content = [System.IO.File]::ReadAllText($path)
+          if ([string]::IsNullOrEmpty($content)) { continue }
+          foreach ($move in $moves) {
+            foreach ($from in @($move.From, $move.From.Replace('\', '/'), $move.From.Replace('\', '\\'))) {
+              if ($content.IndexOf($from, [StringComparison]::OrdinalIgnoreCase) -ge 0) { "$path still references $from" }
+            }
+          }
+        }
+        if ($leftovers) {
+          $leftovers | ForEach-Object { Write-Host "##vso[task.logissue type=error]$_" }
+          exit 1
+        }

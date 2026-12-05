@@ -6,6 +6,18 @@ This folder contains pipeline yml templates for devops pipelines.
 
 ## Templates
 
+- build_and_run_tests.yml
+  - Builds one configuration on `pool_name` and runs its tests in a separate job on `test_pool_name` (default: `pool_name`), so the tests do not hold a build agent.
+  - The build job keeps the id `build_and_run_tests_<BUILD_SUFFIX>`; the test job is `run_tests_<BUILD_SUFFIX>`.
+  - `MAX_STAGE: BUILD` emits only the build job. `run_tests_on_build_agent: true` runs the tests in the build job, for repos whose tests need the CMake build tree itself (c-build-tools' own tests run `cmake --build`).
+- build_all_flavors.yml
+  - Emits build_and_run_tests.yml for every flavor, on `pool_name_x64`/`pool_name_arm64` for the builds and `pool_name_x64_test`/`pool_name_arm64_test` for the tests.
+- run_tests_steps.yml
+  - The VSTest, CTest and AppVerifier CTest steps of build_and_run_tests.yml, run against an existing build output in `$(Build.BinariesDirectory)`.
+- publish_test_inputs.yml
+  - Publishes `$(Build.BinariesDirectory)` without the CMake intermediates, for a test job on another agent.
+- download_test_inputs.yml
+  - Downloads the artifact of publish_test_inputs.yml into `$(Build.BinariesDirectory)` and rewrites the build agent's source and binaries folders to this agent's folders in the CTest files.
 - start_logman.yml
   - Starts the logman tracing on the machine.
   - By default includes only the provider `DAD29F36-0A48-4DEF-9D50-8EF9036B92B4`, but this may be overridden by a providers.txt file specified in parameter `providers_file`.
