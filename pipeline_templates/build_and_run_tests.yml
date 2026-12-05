@@ -127,9 +127,6 @@ jobs:
 
   pool:
     name: ${{ parameters.pool_name }}
-    demands:
-    - msbuild
-    - visualstudio
 
   workspace:
     clean: all
