@@ -87,7 +87,7 @@ steps:
         condition: and(succeededOrFailed(), ne(variables['TEST_INPUTS_ORIGIN_SOURCES_DIRECTORY'], ''))
         inputs:
           targetType: 'filePath'
-          filePath: '${{ coalesce(parameters.repo_root_override, '$(Build.SourcesDirectory)/deps/c-build-tools') }}/pipeline_templates/scripts/rewrite_coverage_paths.ps1'
+          filePath: ${{ coalesce(parameters.repo_root_override, '$(Build.SourcesDirectory)/deps/c-build-tools') }}/pipeline_templates/scripts/rewrite_coverage_paths.ps1
           arguments: '-ResultsDirectory "$(build.ArtifactStagingDirectory)/Test/VsTest/Results/${{ parameters.build_configuration }}${{ parameters.BUILD_SUFFIX }}" -From "$(TEST_INPUTS_ORIGIN_SOURCES_DIRECTORY)" -To "$(Build.SourcesDirectory)"'
 
       - task: PublishCodeCoverageResults@2
