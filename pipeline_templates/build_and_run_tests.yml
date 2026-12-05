@@ -196,9 +196,6 @@ jobs:
 
     pool:
       name: ${{ coalesce(parameters.test_pool_name, parameters.pool_name) }}
-      demands:
-      - msbuild
-      - visualstudio
 
     workspace:
       clean: all
