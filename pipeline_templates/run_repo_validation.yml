@@ -1,4 +1,4 @@
-﻿# This is the job template for running repo validation and traceability checks.
+# This is the job template for running repo validation and traceability checks.
 # These checks are architecture/configuration independent and only need to run once,
 # rather than for every build flavor.
 #
@@ -19,7 +19,7 @@ parameters:
 
   - name: pool_name
     type: string
-    default: "Azure-MessagingStore-Win-x64-xpairs-v96"
+    default: "Gate-Win-x64-v99-build"
 
   - name: setup_nuget
     type: boolean

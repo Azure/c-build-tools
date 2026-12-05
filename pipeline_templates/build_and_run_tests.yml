@@ -1,4 +1,4 @@
-﻿# This is the job template for building the binaries for one configuration. It does:
+# This is the job template for building the binaries for one configuration. It does:
 # - setup the machine
 # - build binaries for desired configuration
 # - run tests for the desired configuration
@@ -39,7 +39,7 @@ parameters:
     default: true
   - name: pool_name
     type: string
-    default: "Azure-MessagingStore-Win-x64-xpairs-v96"
+    default: "Gate-Win-x64-v99-build"
   # MAX_STAGE is set per-architecture by build_all_flavors.yml (the only intended
   # caller). Policy:
   #   ARM64     -> arm64_max_stage (default UNIT_TESTS; caller-settable so repos
