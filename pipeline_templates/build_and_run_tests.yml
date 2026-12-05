@@ -168,6 +168,7 @@ jobs:
       - template: publish_test_inputs.yml
         parameters:
           artifact_name: 'test_inputs_${{ parameters.BUILD_SUFFIX }}'
+          repo_root: ${{ coalesce(parameters.repo_root_override, '$(Build.SourcesDirectory)/deps/c-build-tools') }}
 
   # Publish $(Build.BinariesDirectory)/<build_configuration> on success as artifact
   # build_output_<BUILD_SUFFIX>, for downstream jobs in the same pipeline to consume via
@@ -219,6 +220,7 @@ jobs:
     - template: download_test_inputs.yml
       parameters:
         artifact_name: 'test_inputs_${{ parameters.BUILD_SUFFIX }}'
+        repo_root: ${{ coalesce(parameters.repo_root_override, '$(Build.SourcesDirectory)/deps/c-build-tools') }}
 
     - template : start_logman.yml
       parameters:

@@ -15,9 +15,9 @@ This folder contains pipeline yml templates for devops pipelines.
 - run_tests_steps.yml
   - The VSTest, CTest and AppVerifier CTest steps of build_and_run_tests.yml, run against an existing build output in `$(Build.BinariesDirectory)`.
 - publish_test_inputs.yml
-  - Publishes `$(Build.BinariesDirectory)` without the CMake intermediates, for a test job on another agent.
+  - Publishes `$(Build.BinariesDirectory)` without the CMake intermediates, for a test job on another agent (`scripts/publish_test_inputs.ps1`).
 - download_test_inputs.yml
-  - Downloads the artifact of publish_test_inputs.yml into `$(Build.BinariesDirectory)` and rewrites the build agent's source and binaries folders to this agent's folders in the CMake and CTest files.
+  - Downloads the artifact of publish_test_inputs.yml into `$(Build.BinariesDirectory)` and rewrites the build agent's source and binaries folders to this agent's folders in the CMake and CTest files (`scripts/download_test_inputs.ps1`).
 - start_logman.yml
   - Starts the logman tracing on the machine.
   - By default includes only the provider `DAD29F36-0A48-4DEF-9D50-8EF9036B92B4`, but this may be overridden by a providers.txt file specified in parameter `providers_file`.

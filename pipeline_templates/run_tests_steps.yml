@@ -86,19 +86,9 @@ steps:
         displayName: 'Point the code coverage results to this agent''s sources'
         condition: and(succeededOrFailed(), ne(variables['TEST_INPUTS_ORIGIN_SOURCES_DIRECTORY'], ''))
         inputs:
-          targetType: 'inline'
-          script: |
-            $from = $env:TEST_INPUTS_ORIGIN_SOURCES_DIRECTORY
-            $to = '$(Build.SourcesDirectory)'
-            $files = @(Get-ChildItem -Path '$(build.ArtifactStagingDirectory)/Test/VsTest/Results/${{ parameters.build_configuration }}${{ parameters.BUILD_SUFFIX }}' -Recurse -File -Filter '*.xml' -ErrorAction SilentlyContinue)
-            foreach ($file in $files) {
-              $content = [System.IO.File]::ReadAllText($file.FullName)
-              foreach ($pair in @(@($from, $to), @($from.Replace('\', '/'), $to.Replace('\', '/')))) {
-                $content = $content -ireplace [regex]::Escape($pair[0]), $pair[1].Replace('$', '$$')
-              }
-              [System.IO.File]::WriteAllText($file.FullName, $content)
-            }
-            Write-Host "Rewrote $($files.Count) code coverage files"
+          targetType: 'filePath'
+          filePath: '${{ coalesce(parameters.repo_root_override, '$(Build.SourcesDirectory)/deps/c-build-tools') }}/pipeline_templates/scripts/rewrite_coverage_paths.ps1'
+          arguments: '-ResultsDirectory "$(build.ArtifactStagingDirectory)/Test/VsTest/Results/${{ parameters.build_configuration }}${{ parameters.BUILD_SUFFIX }}" -From "$(TEST_INPUTS_ORIGIN_SOURCES_DIRECTORY)" -To "$(Build.SourcesDirectory)"'
 
       - task: PublishCodeCoverageResults@2
         displayName: '📰 Publish Code Coverage'
