@@ -2,13 +2,17 @@ name: $(BuildID)_$(BuildDefinitionName)_$(SourceBranchName)_$(Date:yyyyMMdd)$(Re
 
 parameters:
   - name: pool_name_windows_x64
-    displayName: 'Windows x64 Pool'
+    displayName: 'Windows x64 build pool'
     type: string
-    default: 'Azure-MessagingStore-Win-x64-xpairs-v96'
+    default: 'Gate-Win-x64-v99-build'
   - name: pool_name_windows_arm64
-    displayName: 'Windows ARM64 Pool'
+    displayName: 'Windows ARM64 build pool'
     type: string
-    default: 'Azure-MessagingStore-Win-ARM64-xpairs-v96'
+    default: 'Gate-Win-ARM64-v99-build'
+  - name: pool_name_windows_x64_test
+    displayName: 'Windows x64 test pool'
+    type: string
+    default: 'Gate-Win-x64-v99-test'
   - name: pool_name_linux
     displayName: 'Linux Pool'
     type: string
@@ -30,12 +34,14 @@ jobs:
     pool_name_x64: ${{ parameters.pool_name_windows_x64 }}
     pool_name_arm64: ${{ parameters.pool_name_windows_arm64 }}
     skip_repo_validation: true
+    # The repo validation tests run `cmake --build` on the build tree, which only the build agent has.
+    run_tests_on_build_agent: true
 
 # srs_extension tests (run once, not per build configuration)
 - job: srs_extension_tests
   displayName: 'srs_extension npm tests'
   pool:
-    name: ${{ parameters.pool_name_windows_x64 }}
+    name: ${{ parameters.pool_name_windows_x64_test }}
   steps:
   - task: Npm@1
     displayName: 'npm install for srs_extension'

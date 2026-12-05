@@ -3,6 +3,7 @@
 
 add_custom_target(reals_check SOURCES reals_check.ps1)
 
-if(${run_unittests} AND ${run_reals_check})
+# The reals check tests exercise c-build-tools itself, so only its own build runs them.
+if(${run_unittests} AND ${run_reals_check} AND c_build_tools_IS_TOP_LEVEL)
     add_subdirectory(test)
 endif()
