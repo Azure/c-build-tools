@@ -18,8 +18,6 @@ jobs:
   displayName: 'Run submodule master check'
   pool:
     name: ${{ parameters.pool_name }}
-    demands:
-    - Cmd
 
   workspace:
     clean: all
