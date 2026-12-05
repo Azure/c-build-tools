@@ -11,15 +11,13 @@ parameters:
     type: string
   - name: pool_name
     type: string
-    default: "Azure-MessagingStore-Win-x64-xpairs-v96"
+    default: "Gate-Win-x64-v99-test"
 
 jobs:
 - job: run_master_check
   displayName: 'Run submodule master check'
   pool:
     name: ${{ parameters.pool_name }}
-    demands:
-    - Cmd
 
   workspace:
     clean: all

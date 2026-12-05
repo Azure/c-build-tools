@@ -1,0 +1,26 @@
+# Publishes $(Build.BinariesDirectory) as the input of a test job that runs on another agent (see
+# download_test_inputs.yml). scripts/publish_test_inputs.ps1 leaves the CMake intermediates and project files out
+# of the artifact and records where the sources and the binaries were on the build agent.
+# Needs the c-build-tools checkout at repo_root.
+
+parameters:
+  - name: artifact_name
+    type: string
+  - name: repo_root
+    type: string
+    default: $(Build.SourcesDirectory)/deps/c-build-tools
+
+steps:
+  - task: PowerShell@2
+    displayName: 'Prepare test inputs'
+    inputs:
+      targetType: 'filePath'
+      filePath: '${{ parameters.repo_root }}/pipeline_templates/scripts/publish_test_inputs.ps1'
+      arguments: '-BinariesDirectory "$(Build.BinariesDirectory)" -SourcesDirectory "$(Build.SourcesDirectory)"'
+
+  - task: PublishPipelineArtifact@1
+    displayName: 'Publish test inputs'
+    inputs:
+      targetPath: '$(Build.BinariesDirectory)'
+      artifactName: '${{ parameters.artifact_name }}'
+      parallel: true

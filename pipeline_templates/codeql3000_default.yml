@@ -24,10 +24,6 @@ jobs:
   displayName: 'Run CodeQL on production code'
   pool:
     name: ${{ parameters.pool_name }}
-    demands:
-    - Cmd
-    - visualstudio
-    - build
 
   workspace:
     clean: all

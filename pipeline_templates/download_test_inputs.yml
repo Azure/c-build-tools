@@ -1,0 +1,25 @@
+# Downloads the test inputs published by publish_test_inputs.yml into $(Build.BinariesDirectory) and points
+# their CMake and CTest files to this agent's folders (scripts/download_test_inputs.ps1).
+# Needs the c-build-tools checkout at repo_root.
+
+parameters:
+  - name: artifact_name
+    type: string
+  - name: repo_root
+    type: string
+    default: $(Build.SourcesDirectory)/deps/c-build-tools
+
+steps:
+  - task: DownloadPipelineArtifact@2
+    displayName: 'Download test inputs'
+    inputs:
+      buildType: 'current'
+      artifactName: '${{ parameters.artifact_name }}'
+      targetPath: '$(Build.BinariesDirectory)'
+
+  - task: PowerShell@2
+    displayName: 'Point the CTest files to this agent'
+    inputs:
+      targetType: 'filePath'
+      filePath: '${{ parameters.repo_root }}/pipeline_templates/scripts/download_test_inputs.ps1'
+      arguments: '-BinariesDirectory "$(Build.BinariesDirectory)" -SourcesDirectory "$(Build.SourcesDirectory)"'
