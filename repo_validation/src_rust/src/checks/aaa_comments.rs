@@ -262,14 +262,24 @@ fn find_csharp_expression_body_end(content: &[u8], start: usize) -> usize {
     let mut brace_depth = 0i32;
 
     while pos < len {
-        if !in_string && !in_char && pos + 1 < len && content[pos] == b'/' && content[pos + 1] == b'/' {
+        if !in_string
+            && !in_char
+            && pos + 1 < len
+            && content[pos] == b'/'
+            && content[pos + 1] == b'/'
+        {
             pos += 2;
             while pos < len && content[pos] != b'\n' {
                 pos += 1;
             }
             continue;
         }
-        if !in_string && !in_char && pos + 1 < len && content[pos] == b'/' && content[pos + 1] == b'*' {
+        if !in_string
+            && !in_char
+            && pos + 1 < len
+            && content[pos] == b'/'
+            && content[pos + 1] == b'*'
+        {
             pos += 2;
             while pos + 1 < len {
                 if content[pos] == b'*' && content[pos + 1] == b'/' {
@@ -816,10 +826,7 @@ fn is_return_type_prefix(word: &[u8]) -> bool {
         }
     }
     // THANDLE(...) macro type
-    if word.len() >= b"THANDLE(".len() && word.starts_with(b"THANDLE") {
-        return true;
-    }
-    false
+    word.len() >= b"THANDLE(".len() && word.starts_with(b"THANDLE")
 }
 
 struct HelperFunc {

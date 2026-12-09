@@ -236,11 +236,7 @@ fn is_comment_line(line: &[u8]) -> bool {
     while q > p && (line[q - 1] == b' ' || line[q - 1] == b'\t') {
         q -= 1;
     }
-    if q - p >= 2 && line[q - 2] == b'*' && line[q - 1] == b'/' {
-        return true;
-    }
-
-    false
+    q - p >= 2 && line[q - 2] == b'*' && line[q - 1] == b'/'
 }
 
 impl Check for TestSpecTags {

@@ -49,6 +49,7 @@ add_repo_validation(my_project EXCLUDE_FOLDERS cmake deps)
 - You can override with any list of folders: `EXCLUDE_FOLDERS .git build external`
 - Exclusions are relative paths from repository root
 - Matching is done on path prefixes (e.g., `deps` excludes `deps/` and all subdirectories)
+- Nested folders can be written with `/` on every platform (e.g., `repo_validation/tests`)
 
 This approach ensures that:
 - You have full control over which directories are excluded

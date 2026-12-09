@@ -132,10 +132,9 @@ impl Check for SrsFormat {
                 // Found closing on a subsequent line — check for gratuitous multi-line.
                 // If all intermediate lines are blank AND the close line itself has no
                 // content besides **]**, the tag should have been single-line.
-                let all_intermediate_blank = (line_idx + 1..close_idx)
-                    .all(|i| lines[i].trim().is_empty());
-                let close_has_content =
-                    !lines[close_idx].replace("**]**", "").trim().is_empty();
+                let all_intermediate_blank =
+                    (line_idx + 1..close_idx).all(|i| lines[i].trim().is_empty());
+                let close_has_content = !lines[close_idx].replace("**]**", "").trim().is_empty();
                 if all_intermediate_blank && !close_has_content {
                     println!(
                         "  [ERROR] {}:{} {} - gratuitous multi-line tag (closing **]** should be on same line)",

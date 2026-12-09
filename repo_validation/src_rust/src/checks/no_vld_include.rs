@@ -141,10 +141,7 @@ fn is_endif(line: &[u8]) -> bool {
     while p < len && (line[p] == b' ' || line[p] == b'\t') {
         p += 1;
     }
-    if len - p < 5 || &line[p..p + 5] != b"endif" {
-        return false;
-    }
-    true
+    len - p >= 5 && &line[p..p + 5] == b"endif"
 }
 
 /// Check if line is blank or a comment-only line

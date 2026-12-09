@@ -96,3 +96,6 @@ endif()
 
 #Insert vld in all executables if so required
 add_vld_if_defined(${CMAKE_CURRENT_SOURCE_DIR})
+
+# repo_validation/tests holds the validator's test inputs, which have violations on purpose
+add_repo_validation(c_build_tools EXCLUDE_FOLDERS cmake deps repo_validation/tests srs_extension/node_modules)

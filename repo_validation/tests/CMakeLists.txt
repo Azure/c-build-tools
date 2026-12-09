@@ -8,6 +8,9 @@
 # All checks are implemented in the Rust repo_validator_rs tool.
 #
 
+# Some tests check the files the tool fixed or the tool's output with PowerShell
+set(POWERSHELL_EXECUTABLE "powershell.exe")
+
 # Add test targets for each validation check
 add_subdirectory(validate_no_tabs)
 add_subdirectory(validate_file_endings)
@@ -21,6 +24,14 @@ add_subdirectory(validate_aaa_comments)
 add_subdirectory(validate_no_backticks_in_srs)
 add_subdirectory(validate_c_build_tools_ref)
 add_subdirectory(validate_srs_format)
+
+# Building the solution (as the gate does) also builds the targets that other targets depend on, such as the
+# detection targets, which fail on purpose. These targets run only through CTest.
+get_property(VALIDATION_TEST_DIRS DIRECTORY PROPERTY SUBDIRECTORIES)
+foreach(VALIDATION_TEST_DIR ${VALIDATION_TEST_DIRS})
+    get_property(VALIDATION_TEST_TARGETS DIRECTORY ${VALIDATION_TEST_DIR} PROPERTY BUILDSYSTEM_TARGETS)
+    set_target_properties(${VALIDATION_TEST_TARGETS} PROPERTIES EXCLUDE_FROM_DEFAULT_BUILD TRUE)
+endforeach()
 
 if(run_unittests)
     enable_testing()
@@ -54,6 +65,10 @@ if(run_unittests)
         add_test(NAME validate_${CHECK}_failures_test
             COMMAND ${CMAKE_COMMAND} --build ${CMAKE_BINARY_DIR} --target test_validate_${CHECK}_failures
         )
-        set_tests_properties(validate_${CHECK}_failures_test PROPERTIES WILL_FAIL TRUE)
+        # The aaa_comments failure detection targets run through expect_validation_failure.cmake, which
+        # succeeds when the tool rejects the fixture
+        if(NOT CHECK STREQUAL "aaa_comments")
+            set_tests_properties(validate_${CHECK}_failures_test PROPERTIES WILL_FAIL TRUE)
+        endif()
     endforeach()
 endif()

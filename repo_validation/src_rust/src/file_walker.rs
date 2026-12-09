@@ -44,17 +44,16 @@ pub fn is_in_devdoc_directory(relative_path: &str) -> bool {
 }
 
 pub fn is_path_excluded(relative_path: &str, exclude_folders: &[String]) -> bool {
+    // Compare with '/' separators, so that a nested folder such as "a/b" is also excluded on Windows
+    let relative_path = relative_path.replace('\\', "/");
     for folder in exclude_folders {
         if folder.is_empty() {
             continue;
         }
+        let folder = folder.replace('\\', "/");
         if relative_path.starts_with(folder.as_str()) {
             let rest = &relative_path[folder.len()..];
-            if rest.is_empty()
-                || rest.starts_with(MAIN_SEPARATOR)
-                || rest.starts_with('/')
-                || rest.starts_with('\\')
-            {
+            if rest.is_empty() || rest.starts_with('/') {
                 return true;
             }
         }
@@ -188,5 +187,37 @@ fn process_file(
             continue;
         }
         check.check_file(&file_info, config);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn is_path_excluded_matches_nested_folder_with_either_separator() {
+        let exclude_folders = vec!["repo_validation/tests".to_string()];
+
+        assert!(is_path_excluded("repo_validation\\tests", &exclude_folders));
+        assert!(is_path_excluded(
+            "repo_validation\\tests\\a\\b.c",
+            &exclude_folders
+        ));
+        assert!(is_path_excluded(
+            "repo_validation/tests/a/b.c",
+            &exclude_folders
+        ));
+        assert!(!is_path_excluded(
+            "repo_validation\\tests_2\\b.c",
+            &exclude_folders
+        ));
+        assert!(!is_path_excluded(
+            "repo_validation\\README.md",
+            &exclude_folders
+        ));
+        assert!(is_path_excluded(
+            "repo_validation/tests/a.c",
+            &["repo_validation\\tests".to_string()]
+        ));
     }
 }

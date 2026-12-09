@@ -714,7 +714,7 @@ fn fix_c_file_records(file_path: &str, inconsistencies: &[&InconsistencyRecord])
 
     // Sort by match_index descending to avoid offset issues
     let mut sorted: Vec<&&InconsistencyRecord> = inconsistencies.iter().collect();
-    sorted.sort_by(|a, b| b.match_index.cmp(&a.match_index));
+    sorted.sort_by_key(|a| std::cmp::Reverse(a.match_index));
 
     for inc in &sorted {
         let old_comment = &inc.original_match;
@@ -736,10 +736,7 @@ fn fix_c_file_records(file_path: &str, inconsistencies: &[&InconsistencyRecord])
         }
     }
 
-    if fixed_count > 0 && fs::write(file_path, &result).is_ok() {
-        return true;
-    }
-    false
+    fixed_count > 0 && fs::write(file_path, &result).is_ok()
 }
 
 fn extract_filename_str(path: &str) -> &str {
