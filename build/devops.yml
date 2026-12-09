@@ -64,22 +64,22 @@ jobs:
   displayName: 'repo_validator_rs cargo fmt, clippy and tests'
   pool:
     name: ${{ parameters.pool_name_windows_x64 }}
+  variables:
+    # A fixed toolchain, so that the lints of a new Rust release do not fail the gate on their own
+    rust_toolchain: '1.100.1'
   steps:
-  # The pool's rustup may have no default toolchain; set one as repo_validation/src_rust/build_repo_validator.cmake does
-  - script: |
-      cargo --version || rustup default stable
-      rustup component add rustfmt clippy
-    displayName: 'Set up the Rust toolchain'
+  - script: rustup toolchain install $(rust_toolchain) --profile minimal --component rustfmt,clippy --no-self-update
+    displayName: 'Install Rust $(rust_toolchain)'
 
-  - script: cargo fmt --check
+  - script: cargo +$(rust_toolchain) fmt --check
     displayName: 'cargo fmt --check'
     workingDirectory: $(Build.SourcesDirectory)/repo_validation/src_rust
 
-  - script: cargo clippy --all-targets -- -D warnings
+  - script: cargo +$(rust_toolchain) clippy --all-targets -- -D warnings
     displayName: 'cargo clippy'
     workingDirectory: $(Build.SourcesDirectory)/repo_validation/src_rust
 
-  - script: cargo test
+  - script: cargo +$(rust_toolchain) test
     displayName: 'cargo test'
     workingDirectory: $(Build.SourcesDirectory)/repo_validation/src_rust
 

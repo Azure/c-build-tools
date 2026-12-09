@@ -826,10 +826,7 @@ fn is_return_type_prefix(word: &[u8]) -> bool {
         }
     }
     // THANDLE(...) macro type
-    if word.len() >= b"THANDLE(".len() && word.starts_with(b"THANDLE") {
-        return true;
-    }
-    false
+    word.len() >= b"THANDLE(".len() && word.starts_with(b"THANDLE")
 }
 
 struct HelperFunc {

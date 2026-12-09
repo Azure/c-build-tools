@@ -25,6 +25,14 @@ add_subdirectory(validate_no_backticks_in_srs)
 add_subdirectory(validate_c_build_tools_ref)
 add_subdirectory(validate_srs_format)
 
+# Building the solution (as the gate does) also builds the targets that other targets depend on, such as the
+# detection targets, which fail on purpose. These targets run only through CTest.
+get_property(VALIDATION_TEST_DIRS DIRECTORY PROPERTY SUBDIRECTORIES)
+foreach(VALIDATION_TEST_DIR ${VALIDATION_TEST_DIRS})
+    get_property(VALIDATION_TEST_TARGETS DIRECTORY ${VALIDATION_TEST_DIR} PROPERTY BUILDSYSTEM_TARGETS)
+    set_target_properties(${VALIDATION_TEST_TARGETS} PROPERTIES EXCLUDE_FROM_DEFAULT_BUILD TRUE)
+endforeach()
+
 if(run_unittests)
     enable_testing()
 
