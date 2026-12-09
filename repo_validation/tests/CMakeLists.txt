@@ -8,6 +8,9 @@
 # All checks are implemented in the Rust repo_validator_rs tool.
 #
 
+# Some tests check the files the tool fixed or the tool's output with PowerShell
+set(POWERSHELL_EXECUTABLE "powershell.exe")
+
 # Add test targets for each validation check
 add_subdirectory(validate_no_tabs)
 add_subdirectory(validate_file_endings)
@@ -54,6 +57,10 @@ if(run_unittests)
         add_test(NAME validate_${CHECK}_failures_test
             COMMAND ${CMAKE_COMMAND} --build ${CMAKE_BINARY_DIR} --target test_validate_${CHECK}_failures
         )
-        set_tests_properties(validate_${CHECK}_failures_test PROPERTIES WILL_FAIL TRUE)
+        # The aaa_comments failure detection targets run through expect_validation_failure.cmake, which
+        # succeeds when the tool rejects the fixture
+        if(NOT CHECK STREQUAL "aaa_comments")
+            set_tests_properties(validate_${CHECK}_failures_test PROPERTIES WILL_FAIL TRUE)
+        endif()
     endforeach()
 endif()

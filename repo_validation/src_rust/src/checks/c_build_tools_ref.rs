@@ -50,7 +50,11 @@ fn find_cbt_submodule_path(gitmodules_content: &str) -> Option<String> {
 }
 
 /// Determine expected SHA from git ls-tree, or use the provided override.
-fn get_expected_sha(repo_root: &str, submodule_path: &str, sha_override: &Option<String>) -> Result<String, String> {
+fn get_expected_sha(
+    repo_root: &str,
+    submodule_path: &str,
+    sha_override: &Option<String>,
+) -> Result<String, String> {
     if let Some(sha) = sha_override {
         return Ok(sha.clone());
     }
@@ -73,12 +77,20 @@ fn get_expected_sha(repo_root: &str, submodule_path: &str, sha_override: &Option
         }
     }
 
-    Err(format!("Could not parse submodule SHA from: {}", stdout.trim()))
+    Err(format!(
+        "Could not parse submodule SHA from: {}",
+        stdout.trim()
+    ))
 }
 
 /// Recursively find all .yml files under a directory, respecting exclusions and
 /// skipping hidden directories.
-fn find_yml_files(dir: &Path, repo_root: &str, exclude_folders: &[String], out: &mut Vec<(String, String)>) {
+fn find_yml_files(
+    dir: &Path,
+    repo_root: &str,
+    exclude_folders: &[String],
+    out: &mut Vec<(String, String)>,
+) {
     let entries = match fs::read_dir(dir) {
         Ok(e) => e,
         Err(_) => return,
@@ -113,7 +125,10 @@ fn find_yml_files(dir: &Path, repo_root: &str, exclude_folders: &[String], out: 
             if !is_path_excluded(&relative, exclude_folders) {
                 find_yml_files(&full_path, repo_root, exclude_folders, out);
             }
-        } else if ft.is_file() && name_str.ends_with(".yml") && !is_path_excluded(&relative, exclude_folders) {
+        } else if ft.is_file()
+            && name_str.ends_with(".yml")
+            && !is_path_excluded(&relative, exclude_folders)
+        {
             out.push((full_path_str, relative));
         }
     }
@@ -161,7 +176,8 @@ fn check_yaml_file(lines: &[String], expected_sha: &str) -> Option<(bool, usize,
                 let ref_value = rest.trim().to_string();
                 let is_valid = if ref_value == "refs/heads/master" {
                     true
-                } else if ref_value.len() == 40 && ref_value.chars().all(|c| c.is_ascii_hexdigit()) {
+                } else if ref_value.len() == 40 && ref_value.chars().all(|c| c.is_ascii_hexdigit())
+                {
                     ref_value == expected_sha
                 } else {
                     false
@@ -225,19 +241,25 @@ impl Check for CBuildToolsRef {
         println!("  c-build-tools submodule path: {}", submodule_path);
 
         // Step 3: Get expected SHA
-        let expected_sha = match get_expected_sha(&config.repo_root, &submodule_path, &config.submodule_sha) {
-            Ok(sha) => sha,
-            Err(e) => {
-                println!("  [ERROR] {}", e);
-                self.violations = 1;
-                return;
-            }
-        };
+        let expected_sha =
+            match get_expected_sha(&config.repo_root, &submodule_path, &config.submodule_sha) {
+                Ok(sha) => sha,
+                Err(e) => {
+                    println!("  [ERROR] {}", e);
+                    self.violations = 1;
+                    return;
+                }
+            };
         println!("  Expected submodule SHA: {}", expected_sha);
 
         // Step 4: Find all .yml files
         let mut yml_files: Vec<(String, String)> = Vec::new();
-        find_yml_files(Path::new(&config.repo_root), &config.repo_root, &config.exclude_folders, &mut yml_files);
+        find_yml_files(
+            Path::new(&config.repo_root),
+            &config.repo_root,
+            &config.exclude_folders,
+            &mut yml_files,
+        );
 
         // Step 5: Check each YAML file
         for (full_path, relative_path) in &yml_files {
@@ -260,7 +282,10 @@ impl Check for CBuildToolsRef {
             let (is_valid, ref_line_idx, ref_value) = match check_yaml_file(&lines, &expected_sha) {
                 Some(result) => result,
                 None => {
-                    println!("  [WARN] No ref: found for c_build_tools in {}", relative_path);
+                    println!(
+                        "  [WARN] No ref: found for c_build_tools in {}",
+                        relative_path
+                    );
                     continue;
                 }
             };
@@ -276,7 +301,9 @@ impl Check for CBuildToolsRef {
                     );
                 }
             } else {
-                let reason = if ref_value.len() == 40 && ref_value.chars().all(|c| c.is_ascii_hexdigit()) {
+                let reason = if ref_value.len() == 40
+                    && ref_value.chars().all(|c| c.is_ascii_hexdigit())
+                {
                     format!(
                         "SHA mismatch: YAML has {}..., submodule is {}...",
                         &ref_value[..12.min(ref_value.len())],
