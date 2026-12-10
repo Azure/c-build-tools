@@ -2,5 +2,9 @@
 name = "repo_validator_rs"
 version = "0.1.0"
 edition = "2021"
+# The oldest Rust that builds this crate. Consumers build it with whatever cargo they have (the
+# machine's default toolchain, or ELS's pinned toolchain through a path dependency), so raise it
+# only when every consumer has a newer toolchain. CI checks the crate with this version.
+rust-version = "1.88"
 
 [dependencies]
