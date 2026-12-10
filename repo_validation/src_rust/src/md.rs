@@ -22,8 +22,9 @@ pub fn strip_list_marker(line: &str) -> &str {
 /// - collapses each run of whitespace into one space and trims the ends.
 ///
 /// The unescape step copies the text byte by byte, so each byte of a non-ASCII character comes
-/// back as the char with that byte's value (U+0080 to U+00FF).
-pub fn strip_inline_formatting(text: &str) -> String {
+/// back as the char with that byte's value (U+0080 to U+00FF). That is why this function is not
+/// public: only srs_consistency uses it, to compare requirement texts as it always has.
+pub(crate) fn strip_inline_formatting(text: &str) -> String {
     let mut result = text.to_string();
 
     // Remove bold markers (**text**) - loop to handle nested
