@@ -3,7 +3,7 @@
 
 use crate::checks::Check;
 use crate::config::*;
-use crate::srs;
+use crate::{md, srs};
 
 pub struct SrsFormat {
     violations: i32,
@@ -47,15 +47,8 @@ impl Check for SrsFormat {
         for (line_idx, line) in lines.iter().enumerate() {
             let line_num = line_idx + 1;
 
-            // Trim leading whitespace
-            let trimmed = line.trim_start();
-
-            // Strip optional list markers: "* " or "- "
-            let after_marker = if trimmed.starts_with("* ") || trimmed.starts_with("- ") {
-                trimmed[2..].trim_start()
-            } else {
-                trimmed
-            };
+            // Strip leading whitespace and optional list markers: "* " or "- "
+            let after_marker = md::strip_list_marker(line);
 
             // Check for **SRS_ prefix
             if !after_marker.starts_with("**SRS_") {
@@ -94,13 +87,8 @@ impl Check for SrsFormat {
             let max_scan = std::cmp::min(lines.len(), line_idx + 50);
             let mut close_line_idx: Option<usize> = None;
             for (scan_offset, subsequent) in lines[line_idx + 1..max_scan].iter().enumerate() {
-                let st = subsequent.trim_start();
                 // Strip optional list markers before checking for new tag
-                let after_list = if st.starts_with("* ") || st.starts_with("- ") {
-                    st[2..].trim_start()
-                } else {
-                    st
-                };
+                let after_list = md::strip_list_marker(subsequent);
                 // Stop if we hit another SRS tag definition
                 if after_list.starts_with("**SRS_") {
                     break;

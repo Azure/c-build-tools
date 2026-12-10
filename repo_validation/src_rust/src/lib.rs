@@ -15,4 +15,5 @@
 pub mod checks;
 pub mod config;
 pub mod file_walker;
+pub mod md;
 pub mod srs;

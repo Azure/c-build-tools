@@ -3,7 +3,7 @@
 
 use crate::checks::Check;
 use crate::config::*;
-use crate::srs;
+use crate::{md, srs};
 use std::collections::HashMap;
 use std::fs;
 
@@ -66,107 +66,6 @@ impl SrsConsistency {
     }
 }
 
-/// Strip markdown formatting from text:
-/// - Remove bold **text**
-/// - Remove italics *word* (but not C pointer *ptr syntax)
-/// - Remove backticks `text`
-/// - Unescape markdown: \< -> <, \> -> >, \\ -> \, etc.
-/// - Normalize whitespace
-fn strip_markdown_formatting(text: &str) -> String {
-    let mut result = text.to_string();
-
-    // Remove bold markers (**text**) - loop to handle nested
-    loop {
-        if let Some(start) = result.find("**") {
-            if let Some(end) = result[start + 2..].find("**") {
-                let inner = result[start + 2..start + 2 + end].to_string();
-                result = format!(
-                    "{}{}{}",
-                    &result[..start],
-                    inner,
-                    &result[start + 2 + end + 2..]
-                );
-                continue;
-            }
-        }
-        break;
-    }
-
-    // Remove italics *word* - only match word boundaries (not C pointers)
-    // Pattern: *(\w+)* where surrounding context suggests it's italic, not pointer
-    let mut new_result = String::with_capacity(result.len());
-    let chars: Vec<char> = result.chars().collect();
-    let clen = chars.len();
-    let mut i = 0;
-    while i < clen {
-        if chars[i] == '*' && i + 1 < clen && chars[i + 1].is_alphanumeric() {
-            // Look for closing * after word chars
-            let word_start = i + 1;
-            let mut j = word_start;
-            while j < clen && (chars[j].is_alphanumeric() || chars[j] == '_') {
-                j += 1;
-            }
-            if j < clen && chars[j] == '*' && j > word_start {
-                // This is *word* pattern - remove the asterisks
-                for &ch in &chars[word_start..j] {
-                    new_result.push(ch);
-                }
-                i = j + 1;
-                continue;
-            }
-        }
-        new_result.push(chars[i]);
-        i += 1;
-    }
-    result = new_result;
-
-    // Remove backticks `text`
-    let mut new_result = String::with_capacity(result.len());
-    let chars: Vec<char> = result.chars().collect();
-    let clen = chars.len();
-    let mut i = 0;
-    while i < clen {
-        if chars[i] == '`' {
-            let start = i + 1;
-            let mut j = start;
-            while j < clen && chars[j] != '`' {
-                j += 1;
-            }
-            if j < clen {
-                // Found matching backtick
-                for &ch in &chars[start..j] {
-                    new_result.push(ch);
-                }
-                i = j + 1;
-                continue;
-            }
-        }
-        new_result.push(chars[i]);
-        i += 1;
-    }
-    result = new_result;
-
-    // Unescape markdown: \X -> X for any character
-    let mut new_result = String::with_capacity(result.len());
-    let bytes = result.as_bytes();
-    let blen = bytes.len();
-    let mut i = 0;
-    while i < blen {
-        if bytes[i] == b'\\' && i + 1 < blen {
-            new_result.push(bytes[i + 1] as char);
-            i += 2;
-        } else {
-            new_result.push(bytes[i] as char);
-            i += 1;
-        }
-    }
-    result = new_result;
-
-    // Normalize whitespace
-    let parts: Vec<&str> = result.split_whitespace().collect();
-    parts.join(" ")
-}
-
 /// Extract SRS tags from markdown content.
 /// Pattern: **SRS_MODULE_DD_DDD: [** text **]**
 fn extract_markdown_srs_tags(content: &str, file_path: &str) -> Vec<(String, MarkdownReq)> {
@@ -176,7 +75,7 @@ fn extract_markdown_srs_tags(content: &str, file_path: &str) -> Vec<(String, Mar
             (
                 requirement.id.to_string(),
                 MarkdownReq {
-                    clean_text: strip_markdown_formatting(requirement.text),
+                    clean_text: md::strip_inline_formatting(requirement.text),
                     file_path: file_path.to_string(),
                 },
             )
