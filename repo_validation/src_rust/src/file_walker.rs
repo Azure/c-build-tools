@@ -8,6 +8,7 @@ use std::path::{Path, MAIN_SEPARATOR};
 
 use crate::checks::Check;
 use crate::config::*;
+use crate::srs;
 
 /// Classify a filename by extension, returning a bitmask value.
 /// Uses u32 bitmask (not an enum) because file_types flags are combined
@@ -28,22 +29,6 @@ pub fn classify_file_type(filename: &str) -> u32 {
     } else {
         0
     }
-}
-
-/// Returns whether `relative_path` names a file that lies directly in a `devdoc` directory.
-pub fn is_in_devdoc_directory(relative_path: &str) -> bool {
-    // Split path into components and check if any component is "devdoc"
-    // and the file is a direct child of that devdoc directory
-    let parts: Vec<&str> = relative_path.split(['/', '\\']).collect();
-    for (i, part) in parts.iter().enumerate() {
-        if *part == "devdoc" && i + 1 < parts.len() {
-            // Check if the next component is the last (i.e., the filename)
-            if i + 2 == parts.len() {
-                return true;
-            }
-        }
-    }
-    false
 }
 
 /// Returns whether `relative_path` is one of `exclude_folders` or lies under one of them.
@@ -145,7 +130,7 @@ fn process_file(
         return;
     }
 
-    let in_devdoc = is_in_devdoc_directory(relative_path);
+    let in_devdoc = srs::is_in_devdoc_directory(relative_path);
 
     let mut flags = file_type;
     if in_devdoc {

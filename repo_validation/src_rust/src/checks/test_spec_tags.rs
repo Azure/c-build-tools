@@ -3,6 +3,7 @@
 
 use crate::checks::Check;
 use crate::config::*;
+use crate::srs;
 
 pub struct TestSpecTags {
     violations: i32,
@@ -178,29 +179,10 @@ fn has_tests_spec_tag(line: &[u8]) -> bool {
             && line[i + 4] == b's'
             && line[i + 5] == b'_'
         {
-            let mut p = i + 6;
-            while p < len
-                && ((line[p] >= b'A' && line[p] <= b'Z')
-                    || (line[p] >= b'0' && line[p] <= b'9')
-                    || line[p] == b'_')
-            {
-                p += 1;
-            }
-
-            // Check backwards for _DD_DDD pattern
-            if p - (i + 6) >= 7 {
-                let tag_end = p;
-                if tag_end >= i + 13
-                    && line[tag_end - 1].is_ascii_digit()
-                    && line[tag_end - 2].is_ascii_digit()
-                    && line[tag_end - 3].is_ascii_digit()
-                    && line[tag_end - 4] == b'_'
-                    && line[tag_end - 5].is_ascii_digit()
-                    && line[tag_end - 6].is_ascii_digit()
-                    && line[tag_end - 7] == b'_'
-                {
-                    return true;
-                }
+            // Check for a _DD_DDD suffix at the end of the tag chars
+            let tag_end = srs::id_chars_end(line, i + 6);
+            if srs::has_id_suffix(&line[i + 6..tag_end]) {
+                return true;
             }
         }
     }

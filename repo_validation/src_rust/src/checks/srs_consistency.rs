@@ -3,6 +3,7 @@
 
 use crate::checks::Check;
 use crate::config::*;
+use crate::srs;
 use std::collections::HashMap;
 use std::fs;
 
@@ -169,162 +170,18 @@ fn strip_markdown_formatting(text: &str) -> String {
 /// Extract SRS tags from markdown content.
 /// Pattern: **SRS_MODULE_DD_DDD: [** text **]**
 fn extract_markdown_srs_tags(content: &str, file_path: &str) -> Vec<(String, MarkdownReq)> {
-    let mut tags = Vec::new();
-
-    // Use byte scanning to find the pattern
-    let bytes = content.as_bytes();
-    let len = bytes.len();
-    let mut p = 0usize;
-
-    while p + 10 < len {
-        // Find "**SRS_"
-        if p + 6 < len
-            && bytes[p] == b'*'
-            && bytes[p + 1] == b'*'
-            && bytes[p + 2] == b'S'
-            && bytes[p + 3] == b'R'
-            && bytes[p + 4] == b'S'
-            && bytes[p + 5] == b'_'
-        {
-            let tag_start = p + 2; // Start of "SRS_"
-            let mut q = p + 6;
-
-            // Scan tag chars (uppercase letters, digits, underscore)
-            while q < len && is_srs_tag_char(bytes[q]) {
-                q += 1;
-            }
-
-            let tag_end = q;
-
-            // Expect ':' (possibly after closing '**' if tag is **SRS_TAG**: [** pattern)
-            if q >= len {
-                p += 2;
-                continue;
-            }
-
-            if bytes[q] == b':' {
-                // Standard: **SRS_TAG: [** text **]**
-                q += 1;
-            } else if q + 2 < len
-                && bytes[q] == b'*'
-                && bytes[q + 1] == b'*'
-                && bytes[q + 2] == b':'
-            {
-                // Alternate: **SRS_TAG**: [** text **]**
-                q += 3;
-            } else {
-                p += 2;
-                continue;
-            }
-
-            // Validate tag format: SRS_MODULE_DD_DDD
-            let tag_bytes = &bytes[tag_start..tag_end];
-            if !validate_srs_tag_format(tag_bytes) {
-                p += 2;
-                continue;
-            }
-
-            // Skip whitespace and bold close markers (**) between colon and opening bracket
-            // Handles both: **SRS_TAG: [** text **]** and **SRS_TAG:** [** text **]**
-            while q < len && (bytes[q] == b' ' || bytes[q] == b'\t' || bytes[q] == b'*') {
-                q += 1;
-            }
-
-            // Expect "[**"
-            if q + 3 > len || bytes[q] != b'[' || bytes[q + 1] != b'*' || bytes[q + 2] != b'*' {
-                p += 2;
-                continue;
-            }
-            q += 3;
-
-            // Skip whitespace after [**
-            while q < len && (bytes[q] == b' ' || bytes[q] == b'\t') {
-                q += 1;
-            }
-
-            // Find "**]**" ending - scan across newlines (matching PS1 Singleline regex behavior)
-            // Stop if we encounter another **SRS_ tag start to avoid crossing tag boundaries
-            let text_start = q;
-            let mut text_end = None;
-            let scan_limit = std::cmp::min(len, text_start + 4096);
-            while q + 5 <= scan_limit {
-                if bytes[q] == b'*'
-                    && bytes[q + 1] == b'*'
-                    && bytes[q + 2] == b']'
-                    && bytes[q + 3] == b'*'
-                    && bytes[q + 4] == b'*'
-                {
-                    text_end = Some(q);
-                    break;
-                }
-                // Stop at another **SRS_ tag (don't cross tag boundaries)
-                if q > text_start
-                    && q + 6 < len
-                    && bytes[q] == b'*'
-                    && bytes[q + 1] == b'*'
-                    && bytes[q + 2] == b'S'
-                    && bytes[q + 3] == b'R'
-                    && bytes[q + 4] == b'S'
-                    && bytes[q + 5] == b'_'
-                {
-                    break;
-                }
-                q += 1;
-            }
-
-            if let Some(te) = text_end {
-                // Trim trailing whitespace from text
-                let mut actual_end = te;
-                while actual_end > text_start
-                    && (bytes[actual_end - 1] == b' ' || bytes[actual_end - 1] == b'\t')
-                {
-                    actual_end -= 1;
-                }
-
-                let tag = String::from_utf8_lossy(&bytes[tag_start..tag_end]).to_string();
-                let raw_text = String::from_utf8_lossy(&bytes[text_start..actual_end]).to_string();
-                let clean_text = strip_markdown_formatting(&raw_text);
-
-                tags.push((
-                    tag,
-                    MarkdownReq {
-                        clean_text,
-                        file_path: file_path.to_string(),
-                    },
-                ));
-
-                p = te + 5;
-            } else {
-                p += 2;
-            }
-        } else {
-            p += 1;
-        }
-    }
-
-    tags
-}
-
-fn is_srs_tag_char(b: u8) -> bool {
-    b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_'
-}
-
-/// Validate tag has format SRS_MODULE_DD_DDD (ends with _NN_NNN)
-fn validate_srs_tag_format(tag: &[u8]) -> bool {
-    let len = tag.len();
-    if len < 11 {
-        // SRS_ + at least 1 char module + _DD_DDD = 11+
-        return false;
-    }
-    // Check ends with _DD_DDD
-    len >= 11
-        && tag[len - 1].is_ascii_digit()
-        && tag[len - 2].is_ascii_digit()
-        && tag[len - 3].is_ascii_digit()
-        && tag[len - 4] == b'_'
-        && tag[len - 5].is_ascii_digit()
-        && tag[len - 6].is_ascii_digit()
-        && tag[len - 7] == b'_'
+    srs::find_requirements(content)
+        .into_iter()
+        .map(|requirement| {
+            (
+                requirement.id.to_string(),
+                MarkdownReq {
+                    clean_text: strip_markdown_formatting(requirement.text),
+                    file_path: file_path.to_string(),
+                },
+            )
+        })
+        .collect()
 }
 
 struct CTag {
@@ -384,14 +241,12 @@ fn extract_c_srs_tags(content: &str) -> Vec<CTag> {
                 q += 4;
 
                 // Scan tag chars
-                while q < len && is_srs_tag_char(bytes[q]) {
-                    q += 1;
-                }
+                q = srs::id_chars_end(bytes, q);
                 let tag_end = q;
 
                 // Validate tag format
                 let tag_bytes = &bytes[tag_start..tag_end];
-                if !validate_srs_tag_format(tag_bytes) {
+                if !srs::is_id(tag_bytes) {
                     p += 1;
                     continue;
                 }
@@ -561,12 +416,10 @@ fn extract_c_srs_tags(content: &str) -> Vec<CTag> {
                 q += 4;
 
                 // Scan tag chars
-                while q < len && is_srs_tag_char(bytes[q]) {
-                    q += 1;
-                }
+                q = srs::id_chars_end(bytes, q);
                 let tag_end = q;
 
-                if !validate_srs_tag_format(&bytes[tag_start..tag_end]) {
+                if !srs::is_id(&bytes[tag_start..tag_end]) {
                     p += 1;
                     continue;
                 }

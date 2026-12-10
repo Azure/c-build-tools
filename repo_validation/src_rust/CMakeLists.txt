@@ -53,6 +53,7 @@ add_custom_command(
         "${RUST_SRC_DIR}/src/lib.rs"
         "${RUST_SRC_DIR}/src/config.rs"
         "${RUST_SRC_DIR}/src/file_walker.rs"
+        "${RUST_SRC_DIR}/src/srs.rs"
         "${RUST_SRC_DIR}/src/checks/mod.rs"
         "${RUST_SRC_DIR}/src/checks/no_tabs.rs"
         "${RUST_SRC_DIR}/src/checks/file_endings.rs"
