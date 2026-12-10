@@ -68,6 +68,9 @@ jobs:
   variables:
     # A fixed toolchain, so that the lints of a new Rust release do not fail the gate on their own
     rust_toolchain: '1.100.1'
+    # The oldest Rust the library must build with: ELS's pinned ms-prod-1.97. Keep it equal to msrv in
+    # repo_validation/src_rust/clippy.toml, which makes clippy reject std APIs newer than this
+    rust_msrv: '1.97'
   steps:
   - script: rustup toolchain install $(rust_toolchain) --profile minimal --component rustfmt,clippy --no-self-update
     displayName: 'Install Rust $(rust_toolchain)'
@@ -84,22 +87,11 @@ jobs:
     displayName: 'cargo test'
     workingDirectory: $(Build.SourcesDirectory)/repo_validation/src_rust
 
-  # Consumers build the crate with whatever cargo they have, so check that it still builds with the
-  # oldest Rust it supports: the rust-version in Cargo.toml
-  - powershell: |
-      $match = Select-String -Path Cargo.toml -Pattern '^rust-version\s*=\s*"([^"]+)"'
-      if (-not $match) { throw 'Cargo.toml has no rust-version' }
-      $msrv = $match.Matches[0].Groups[1].Value
-      Write-Host "rust-version: $msrv"
-      Write-Host "##vso[task.setvariable variable=rust_msrv]$msrv"
-    displayName: 'Read rust-version from Cargo.toml'
-    workingDirectory: $(Build.SourcesDirectory)/repo_validation/src_rust
-
   - script: rustup toolchain install $(rust_msrv) --profile minimal --no-self-update
-    displayName: 'Install the rust-version Rust'
+    displayName: 'Install Rust $(rust_msrv)'
 
   - script: cargo +$(rust_msrv) check --all-targets
-    displayName: 'cargo check with the rust-version Rust'
+    displayName: 'cargo check with Rust $(rust_msrv)'
     workingDirectory: $(Build.SourcesDirectory)/repo_validation/src_rust
 
 - template: /pipeline_templates/codeql3000_default.yml

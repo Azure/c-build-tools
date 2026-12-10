@@ -2,9 +2,5 @@
 name = "repo_validator_rs"
 version = "0.1.0"
 edition = "2021"
-# The oldest Rust that builds this crate: ELS's pinned toolchain (ms-prod-1.97), which builds it
-# through a path dependency. Other consumers build it with the machine's default cargo, which must
-# be at least this version. CI checks the crate with this version.
-rust-version = "1.97"
 
 [dependencies]
