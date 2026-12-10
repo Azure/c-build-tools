@@ -1,11 +1,8 @@
 // Copyright (c) Microsoft. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
-mod checks;
-mod config;
-mod file_walker;
-
-use config::ValidatorConfig;
+use repo_validator_rs::config::ValidatorConfig;
+use repo_validator_rs::{checks, file_walker};
 use std::process;
 
 fn print_usage(program_name: &str, checks: &[Box<dyn checks::Check>]) {

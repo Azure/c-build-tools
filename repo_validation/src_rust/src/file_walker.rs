@@ -1,6 +1,8 @@
 // Copyright (c) Microsoft. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+//! Walks a repository and hands each matching file to the checks.
+
 use std::fs;
 use std::path::{Path, MAIN_SEPARATOR};
 
@@ -28,6 +30,7 @@ pub fn classify_file_type(filename: &str) -> u32 {
     }
 }
 
+/// Returns whether `relative_path` names a file that lies directly in a `devdoc` directory.
 pub fn is_in_devdoc_directory(relative_path: &str) -> bool {
     // Split path into components and check if any component is "devdoc"
     // and the file is a direct child of that devdoc directory
@@ -43,6 +46,8 @@ pub fn is_in_devdoc_directory(relative_path: &str) -> bool {
     false
 }
 
+/// Returns whether `relative_path` is one of `exclude_folders` or lies under one of them.
+/// Both `/` and `\` separators are accepted in either argument.
 pub fn is_path_excluded(relative_path: &str, exclude_folders: &[String]) -> bool {
     // Compare with '/' separators, so that a nested folder such as "a/b" is also excluded on Windows
     let relative_path = relative_path.replace('\\', "/");
@@ -61,6 +66,9 @@ pub fn is_path_excluded(relative_path: &str, exclude_folders: &[String]) -> bool
     false
 }
 
+/// Walks `config.repo_root` and passes every file that an active check reads to that check.
+///
+/// Hidden entries (names starting with `.`) and `config.exclude_folders` are skipped.
 pub fn walk_repository(config: &ValidatorConfig, checks: &mut [Box<dyn Check>]) {
     walk_directory_recursive(config, checks, Path::new(&config.repo_root));
 }
