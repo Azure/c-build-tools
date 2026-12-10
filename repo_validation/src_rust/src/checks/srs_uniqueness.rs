@@ -4,12 +4,13 @@
 use crate::checks::Check;
 use crate::config::*;
 use crate::srs;
+use crate::text::LineIndex;
 use std::collections::HashMap;
 use std::path::MAIN_SEPARATOR;
 
 struct SrsEntry {
     file_path: String,
-    line_number: i32,
+    line_number: usize,
 }
 
 pub struct SrsUniqueness {
@@ -28,16 +29,6 @@ impl SrsUniqueness {
             files_scanned: 0,
         }
     }
-}
-
-fn compute_line_number(content: &[u8], offset: usize) -> i32 {
-    let mut line = 1;
-    for &byte in &content[..offset] {
-        if byte == b'\n' {
-            line += 1;
-        }
-    }
-    line
 }
 
 fn extract_filename(path: &str) -> &str {
@@ -86,6 +77,7 @@ impl Check for SrsUniqueness {
 
         let content = &file.content;
         let len = content.len();
+        let line_index = LineIndex::new(content);
         let mut p = 0usize;
 
         while p + 6 < len {
@@ -132,7 +124,7 @@ impl Check for SrsUniqueness {
                     }
                 };
 
-                let line = compute_line_number(content, star);
+                let line = line_index.line_of(star);
                 self.total_tags += 1;
 
                 if let Some(existing) = self.tags.get(&tag) {

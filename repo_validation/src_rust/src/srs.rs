@@ -10,6 +10,8 @@
 //! `**SRS_<MODULE>_<DD>_<DDD>: [** text **]**`. Code and tests point back to a requirement with a
 //! `Codes_SRS_<MODULE>_<DD>_<DDD>: [ text ]` or `Tests_SRS_<MODULE>_<DD>_<DDD>: [ text ]` comment.
 
+use crate::text::LineIndex;
+
 /// The prefix of every SRS requirement ID.
 pub const ID_PREFIX: &str = "SRS_";
 
@@ -38,6 +40,8 @@ pub struct Requirement<'a> {
     pub text: &'a str,
     /// The byte offset of the `**` that opens the definition.
     pub offset: usize,
+    /// The 1-based number of the line that contains `offset`.
+    pub line: usize,
 }
 
 /// Whether a source tag points from code or from a test to its requirement.
@@ -66,6 +70,8 @@ pub struct Tag<'a> {
     pub comment: &'a str,
     /// The byte offset of the comment's opening `/`.
     pub offset: usize,
+    /// The 1-based number of the line that contains `offset`.
+    pub line: usize,
 }
 
 /// Returns whether `b` can appear in an SRS ID: `A`-`Z`, `0`-`9` or `_`.
@@ -233,6 +239,7 @@ pub fn find_requirements(content: &str) -> Vec<Requirement<'_>> {
                     id: &content[tag_start..tag_end],
                     text: &content[text_start..actual_end],
                     offset: p,
+                    line: 0,
                 });
 
                 p = te + 5;
@@ -244,6 +251,12 @@ pub fn find_requirements(content: &str) -> Vec<Requirement<'_>> {
         }
     }
 
+    if !requirements.is_empty() {
+        let line_index = LineIndex::new(bytes);
+        for requirement in &mut requirements {
+            requirement.line = line_index.line_of(requirement.offset);
+        }
+    }
     requirements
 }
 
@@ -418,6 +431,7 @@ pub fn find_tags(content: &str) -> Vec<Tag<'_>> {
                         closed: found_complete,
                         comment: &content[comment_start..comment_end_pos],
                         offset: comment_start,
+                        line: 0,
                     });
 
                     p = comment_end_pos;
@@ -541,6 +555,7 @@ pub fn find_tags(content: &str) -> Vec<Tag<'_>> {
                     closed: last_bracket.is_some(),
                     comment: &content[comment_start..original_end],
                     offset: comment_start,
+                    line: 0,
                 });
 
                 p = line_end;
@@ -552,6 +567,12 @@ pub fn find_tags(content: &str) -> Vec<Tag<'_>> {
 
     // Both phases find tags in file order; merge them
     tags.sort_by_key(|tag| tag.offset);
+    if !tags.is_empty() {
+        let line_index = LineIndex::new(bytes);
+        for tag in &mut tags {
+            tag.line = line_index.line_of(tag.offset);
+        }
+    }
     tags
 }
 
@@ -750,6 +771,7 @@ mod tests {
                 id: "SRS_FOO_01_001",
                 text: "The foo does `bar`.",
                 offset: 9,
+                line: 3,
             }]
         );
     }
@@ -782,6 +804,7 @@ mod tests {
         assert_eq!(requirements.len(), 1);
         assert_eq!(requirements[0].text, "If the input is NULL,\r\n  fail.");
         assert_eq!(requirements[0].offset, 2);
+        assert_eq!(requirements[0].line, 1);
     }
 
     #[test]
@@ -825,10 +848,13 @@ mod tests {
         let requirements = find_requirements(content);
 
         // assert
-        let found: Vec<(&str, &str)> = requirements.iter().map(|r| (r.id, r.text)).collect();
+        let found: Vec<(&str, &str, usize)> = requirements
+            .iter()
+            .map(|r| (r.id, r.text, r.line))
+            .collect();
         assert_eq!(
             found,
-            [("SRS_FOO_01_001", "one"), ("SRS_FOO_01_001", "two")]
+            [("SRS_FOO_01_001", "one", 1), ("SRS_FOO_01_001", "two", 3)]
         );
     }
 
@@ -882,6 +908,7 @@ mod tests {
                 closed: true,
                 comment: "/*Codes_SRS_FOO_01_001: [ The foo does bar. ]*/",
                 offset: 7,
+                line: 1,
             }]
         );
     }
@@ -1028,6 +1055,7 @@ mod tests {
                     closed: true,
                     comment: "// Codes_SRS_X_42_001: [ text ]",
                     offset: 41,
+                    line: 2,
                 },
                 Tag {
                     kind: TagKind::Tests,
@@ -1036,6 +1064,7 @@ mod tests {
                     closed: true,
                     comment: "// Tests_SRS_X_42_001: [ text ]",
                     offset: 120,
+                    line: 8,
                 },
             ]
         );
@@ -1054,8 +1083,15 @@ mod tests {
         let tags = find_tags(content);
 
         // assert
-        let ids: Vec<&str> = tags.iter().map(|t| t.id).collect();
-        assert_eq!(ids, ["SRS_FOO_01_001", "SRS_FOO_01_002", "SRS_FOO_01_003"]);
+        let found: Vec<(&str, usize)> = tags.iter().map(|t| (t.id, t.line)).collect();
+        assert_eq!(
+            found,
+            [
+                ("SRS_FOO_01_001", 1),
+                ("SRS_FOO_01_002", 2),
+                ("SRS_FOO_01_003", 3)
+            ]
+        );
     }
 
     #[test]
@@ -1070,7 +1106,6 @@ mod tests {
         let ids: Vec<&str> = tags.iter().map(|t| t.id).collect();
         assert_eq!(ids, ["SRS_FOO_01_001"]);
     }
-
     #[test]
     fn is_in_devdoc_directory_accepts_only_direct_children_of_devdoc() {
         // arrange

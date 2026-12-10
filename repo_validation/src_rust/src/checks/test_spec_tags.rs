@@ -4,6 +4,7 @@
 use crate::checks::Check;
 use crate::config::*;
 use crate::srs;
+use crate::text::LineIndex;
 
 pub struct TestSpecTags {
     violations: i32,
@@ -21,36 +22,6 @@ impl TestSpecTags {
             exempted_tests: 0,
         }
     }
-}
-
-struct LineIndex {
-    starts: Vec<usize>,
-    lengths: Vec<usize>,
-}
-
-fn build_line_index(content: &[u8]) -> LineIndex {
-    let len = content.len();
-    let mut starts = Vec::new();
-    let mut lengths = Vec::new();
-    let mut line_start = 0usize;
-
-    for i in 0..=len {
-        if i == len || content[i] == b'\n' {
-            let mut line_len = i - line_start;
-            if line_len > 0 && content[line_start + line_len - 1] == b'\r' {
-                line_len -= 1;
-            }
-            starts.push(line_start);
-            lengths.push(line_len);
-            line_start = i + 1;
-        }
-    }
-
-    LineIndex { starts, lengths }
-}
-
-fn get_line<'a>(content: &'a [u8], index: &LineIndex, i: usize) -> &'a [u8] {
-    &content[index.starts[i]..index.starts[i] + index.lengths[i]]
 }
 
 /// Check if line starts with TEST_FUNCTION( or PARAMETERIZED_TEST_FUNCTION(
@@ -263,11 +234,11 @@ impl Check for TestSpecTags {
             return;
         }
 
-        let index = build_line_index(&file.content);
-        let line_count = index.starts.len();
+        let index = LineIndex::new(&file.content);
+        let line_count = index.line_count();
 
         for i in 0..line_count {
-            let line = get_line(&file.content, &index, i);
+            let line = index.line(i + 1);
 
             let macro_type = is_test_function_line(line);
 
@@ -284,7 +255,7 @@ impl Check for TestSpecTags {
                     let mut in_multiline_comment = false;
 
                     while search_idx >= 0 {
-                        let prev = get_line(&file.content, &index, search_idx as usize);
+                        let prev = index.line(search_idx as usize + 1);
 
                         if has_tests_spec_tag(prev) {
                             found_tag = true;
