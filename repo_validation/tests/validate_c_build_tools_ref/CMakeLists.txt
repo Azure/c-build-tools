@@ -95,6 +95,15 @@ add_custom_target(test_validate_c_build_tools_ref_multiple_fix
     DEPENDS repo_validator_rs
 )
 
+# Test 8: Verify tool passes, with a warning, when a pipeline file uses c_build_tools without a ref
+add_custom_target(test_validate_c_build_tools_ref_missing_ref
+    COMMAND "${REPO_VALIDATOR_RS_EXE}" --repo-root "${CMAKE_CURRENT_SOURCE_DIR}/missing_ref"
+        --check c_build_tools_ref --submodule-sha "${TEST_SHA}"
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    COMMENT "Testing c-build-tools ref validation with no ref (should warn and pass)"
+    DEPENDS repo_validator_rs
+)
+
 # Master target for all c-build-tools ref validation tests
 add_custom_target(test_validate_c_build_tools_ref
     COMMENT "Running all c-build-tools ref validation tests"
@@ -107,6 +116,7 @@ add_dependencies(test_validate_c_build_tools_ref
     test_validate_c_build_tools_ref_no_submodule
     test_validate_c_build_tools_ref_fix
     test_validate_c_build_tools_ref_multiple_fix
+    test_validate_c_build_tools_ref_missing_ref
 )
 
 # Master target for all expected-failure tests
