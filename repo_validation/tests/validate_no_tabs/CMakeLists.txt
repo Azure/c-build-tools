@@ -40,6 +40,15 @@ add_custom_target(test_validate_no_tabs_fix
     DEPENDS repo_validator_rs
 )
 
+# Test 4: Verify --report counts the violations without failing
+add_custom_target(test_validate_no_tabs_report
+    COMMAND ${POWERSHELL_EXECUTABLE} -Command "$report = & '${REPO_VALIDATOR_RS_EXE}' --repo-root '${CMAKE_CURRENT_SOURCE_DIR}/has_tabs' --check no_tabs --report; if ($LASTEXITCODE -ne 0) { Write-Error 'repo_validator_rs --report failed'; exit 1 }; if (-not ($report -match 'no_tabs +3 +0 +3')) { Write-Error 'repo_validator_rs --report did not count 3 errors in 3 files'; exit 1 }"
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    COMMENT "Testing tab counting with --report"
+    DEPENDS repo_validator_rs
+    VERBATIM
+)
+
 # Master target for all tab validation tests
 add_custom_target(test_validate_no_tabs
     COMMENT "Running all tab validation tests"
@@ -49,6 +58,7 @@ add_custom_target(test_validate_no_tabs
 add_dependencies(test_validate_no_tabs 
     test_validate_no_tabs_clean
     test_validate_no_tabs_fix
+    test_validate_no_tabs_report
 )
 
 # Master target for all expected-failure tests

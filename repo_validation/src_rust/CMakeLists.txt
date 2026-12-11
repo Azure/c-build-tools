@@ -55,6 +55,7 @@ add_custom_command(
         "${RUST_SRC_DIR}/src/file_walker.rs"
         "${RUST_SRC_DIR}/src/finding.rs"
         "${RUST_SRC_DIR}/src/md.rs"
+        "${RUST_SRC_DIR}/src/report.rs"
         "${RUST_SRC_DIR}/src/srs.rs"
         "${RUST_SRC_DIR}/src/text.rs"
         "${RUST_SRC_DIR}/src/checks/mod.rs"

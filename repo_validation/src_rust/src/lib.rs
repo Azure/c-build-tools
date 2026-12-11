@@ -17,5 +17,6 @@ pub mod config;
 pub mod file_walker;
 pub mod finding;
 pub mod md;
+pub mod report;
 pub mod srs;
 pub mod text;

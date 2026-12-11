@@ -3,6 +3,7 @@
 
 use repo_validator_rs::config::ValidatorConfig;
 use repo_validator_rs::finding::{Output, Severity};
+use repo_validator_rs::report::Report;
 use repo_validator_rs::{checks, file_walker};
 use std::collections::HashSet;
 use std::process;
@@ -26,12 +27,34 @@ impl Printer {
     }
 }
 
+/// Runs `checks` without printing their outputs, and returns the counts of their findings.
+fn run_report(config: &ValidatorConfig, checks: &mut [Box<dyn checks::Check>]) -> Report {
+    let mut findings = Vec::new();
+    let mut collect = |output: Output| {
+        if let Output::Finding { finding, .. } = output {
+            findings.push(finding);
+        }
+    };
+    for check in checks.iter_mut() {
+        check.init(config).into_iter().for_each(&mut collect);
+    }
+    file_walker::walk_repository(config, checks, &mut collect);
+    for check in checks.iter_mut() {
+        check.finalize(config).into_iter().for_each(&mut collect);
+    }
+
+    let names: Vec<&'static str> = checks.iter().map(|check| check.name()).collect();
+    Report::new(&names, &findings)
+}
+
 fn print_usage(program_name: &str, checks: &[Box<dyn checks::Check>]) {
     println!("Usage: {} --repo-root <path> [options]\n", program_name);
     println!("Options:");
     println!("  --repo-root <path>        Repository root directory (required)");
     println!("  --exclude-folders <list>   Comma-separated list of folders to exclude");
     println!("  --fix                      Automatically fix validation errors");
+    println!("  --report                   Print each check's number of errors, warnings and files with findings");
+    println!("                             (not the findings) and exit 0 even if checks fail; not with --fix");
     println!("  --check <name>             Run only the specified check (can be repeated)");
     println!("  --submodule-sha <sha>      Override c-build-tools submodule SHA (for testing)");
     println!("  --list-checks              List all available checks");
@@ -51,6 +74,7 @@ fn main() {
     let mut repo_root: Option<String> = None;
     let mut exclude_str = String::new();
     let mut fix_mode = false;
+    let mut report_mode = false;
     let mut enabled_check_names: Vec<String> = Vec::new();
     let mut list_checks = false;
     let mut submodule_sha: Option<String> = None;
@@ -72,6 +96,9 @@ fn main() {
             }
             "--fix" | "-Fix" => {
                 fix_mode = true;
+            }
+            "--report" => {
+                report_mode = true;
             }
             "--check" => {
                 if i + 1 < args.len() {
@@ -106,6 +133,11 @@ fn main() {
             println!("  {:<25} {}", check.name(), check.description());
         }
         process::exit(0);
+    }
+
+    if report_mode && fix_mode {
+        eprintln!("Error: --report cannot be used with --fix");
+        process::exit(1);
     }
 
     let repo_root = match repo_root {
@@ -152,6 +184,18 @@ fn main() {
     if active_checks.is_empty() {
         eprintln!("Error: no matching checks found");
         process::exit(1);
+    }
+
+    if report_mode {
+        let report = run_report(&config, &mut active_checks);
+        println!("========================================");
+        println!("Repository Validator Report");
+        println!("========================================");
+        println!("Repository Root: {}", config.repo_root);
+        println!("Excluded folders: {}", config.exclude_folders.join(", "));
+        println!();
+        print!("{}", report);
+        process::exit(0);
     }
 
     // Print header

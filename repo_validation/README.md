@@ -89,6 +89,26 @@ cmake --build build --target your_project_name_repo_validation
 
 **Note**: The `-Fix` parameter is automatically passed to all validation scripts when `fix_repo_validation_errors=ON`.
 
+### Counting Violations Without Failing
+
+To measure a check on a repository before turning it on, run `repo_validator_rs` (which the build puts in `repo_validation/src_rust/target/release`) with `--report`. It runs the checks (all of them, or the ones selected with `--check`) and, instead of the findings, prints the number of errors, warnings and files with findings of each check, sorted by check name. It exits with 0 even when checks fail, and it cannot be used with `--fix`:
+
+```bash
+repo_validator_rs --repo-root <repo> --exclude-folders cmake,deps --check srs_format --report
+```
+
+```
+========================================
+Repository Validator Report
+========================================
+Repository Root: <repo>
+Excluded folders: deps, cmake
+
+  Check                      Errors  Warnings  Files
+  srs_format                     17         0      9
+  Total                          17         0      9
+```
+
 ## Available Validations
 
 ### File Ending Newline Validation
