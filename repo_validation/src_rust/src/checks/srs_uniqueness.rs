@@ -144,7 +144,9 @@ impl Check for SrsUniqueness {
                             line: Some(line),
                             message: format!(
                                 "Duplicate SRS tag: {} (first occurrence: {}:{})",
-                                tag, existing.relative_path, existing.line_number
+                                tag,
+                                slash_path(&existing.relative_path),
+                                existing.line_number
                             ),
                         },
                     });
@@ -176,5 +178,44 @@ impl Check for SrsUniqueness {
             )),
             Output::note(format!("  Total SRS tags found: {}", self.total_tags)),
         ]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn requirements_doc(name: &str) -> FileInfo {
+        let relative_path = format!("devdoc{}{}", MAIN_SEPARATOR, name);
+        FileInfo {
+            path: format!("repo{}{}", MAIN_SEPARATOR, relative_path),
+            relative_path,
+            type_flags: FILE_TYPE_MD | FILE_FLAG_IN_DEVDOC,
+            content: b"**SRS_M_42_001: [** `f` shall succeed. **]**\n".to_vec(),
+        }
+    }
+
+    #[test]
+    fn check_file_names_the_first_occurrence_with_a_slash_path() {
+        // arrange
+        let mut check = SrsUniqueness::new();
+        let config = ValidatorConfig {
+            repo_root: "repo".to_string(),
+            exclude_folders: Vec::new(),
+            fix_mode: false,
+            submodule_sha: None,
+        };
+        check.check_file(&requirements_doc("a_requirements.md"), &config);
+
+        // act
+        let outputs = check.check_file(&requirements_doc("b_requirements.md"), &config);
+
+        // assert
+        let finding = outputs[0].finding().expect("a duplicate tag is a finding");
+        assert_eq!(
+            finding.message,
+            "Duplicate SRS tag: SRS_M_42_001 (first occurrence: devdoc/a_requirements.md:1)"
+        );
+        assert_eq!(finding.path.as_deref(), Some("devdoc/b_requirements.md"));
     }
 }

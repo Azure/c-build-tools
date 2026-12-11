@@ -29,7 +29,8 @@ pub struct Finding {
     /// several occurrences), or `None` when the finding is about the file as a whole or not about
     /// a file.
     pub line: Option<usize>,
-    /// What is wrong, without the location.
+    /// What is wrong, without the location. A path in it, such as another file that the problem
+    /// involves, uses `/` like [`Finding::path`].
     pub message: String,
 }
 
