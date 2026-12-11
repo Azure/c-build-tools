@@ -3,6 +3,7 @@
 
 use crate::checks::Check;
 use crate::config::*;
+use crate::{md, srs};
 
 pub struct SrsFormat {
     violations: i32,
@@ -12,22 +13,6 @@ impl SrsFormat {
     pub fn new() -> Self {
         Self { violations: 0 }
     }
-}
-
-/// Check if a tag name has a valid SRS suffix pattern (_DD_DDD where D is a digit)
-fn has_valid_srs_suffix(tag: &[u8]) -> bool {
-    let len = tag.len();
-    if len < 11 {
-        return false;
-    }
-    // Last 7 chars should be _DD_DDD
-    tag[len - 7] == b'_'
-        && tag[len - 6].is_ascii_digit()
-        && tag[len - 5].is_ascii_digit()
-        && tag[len - 4] == b'_'
-        && tag[len - 3].is_ascii_digit()
-        && tag[len - 2].is_ascii_digit()
-        && tag[len - 1].is_ascii_digit()
 }
 
 impl Check for SrsFormat {
@@ -62,15 +47,8 @@ impl Check for SrsFormat {
         for (line_idx, line) in lines.iter().enumerate() {
             let line_num = line_idx + 1;
 
-            // Trim leading whitespace
-            let trimmed = line.trim_start();
-
-            // Strip optional list markers: "* " or "- "
-            let after_marker = if trimmed.starts_with("* ") || trimmed.starts_with("- ") {
-                trimmed[2..].trim_start()
-            } else {
-                trimmed
-            };
+            // Strip leading whitespace and optional list markers: "* " or "- "
+            let after_marker = md::strip_list_marker(line);
 
             // Check for **SRS_ prefix
             if !after_marker.starts_with("**SRS_") {
@@ -79,14 +57,12 @@ impl Check for SrsFormat {
 
             // Extract tag name: starts after "**", scan uppercase/digits/underscores
             let tag_start = &after_marker[2..];
-            let tag_end = tag_start
-                .find(|c: char| !c.is_ascii_uppercase() && !c.is_ascii_digit() && c != '_')
-                .unwrap_or(tag_start.len());
+            let tag_end = srs::id_chars_end(tag_start.as_bytes(), 0);
 
             let tag = &tag_start[..tag_end];
 
             // Validate the tag has proper SRS format with _DD_DDD suffix
-            if !tag.starts_with("SRS_") || !has_valid_srs_suffix(tag.as_bytes()) {
+            if !srs::is_id(tag.as_bytes()) {
                 continue;
             }
 
@@ -111,13 +87,8 @@ impl Check for SrsFormat {
             let max_scan = std::cmp::min(lines.len(), line_idx + 50);
             let mut close_line_idx: Option<usize> = None;
             for (scan_offset, subsequent) in lines[line_idx + 1..max_scan].iter().enumerate() {
-                let st = subsequent.trim_start();
                 // Strip optional list markers before checking for new tag
-                let after_list = if st.starts_with("* ") || st.starts_with("- ") {
-                    st[2..].trim_start()
-                } else {
-                    st
-                };
+                let after_list = md::strip_list_marker(subsequent);
                 // Stop if we hit another SRS tag definition
                 if after_list.starts_with("**SRS_") {
                     break;

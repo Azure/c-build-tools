@@ -3,6 +3,8 @@
 
 use crate::checks::Check;
 use crate::config::*;
+use crate::srs;
+use crate::text::LineIndex;
 
 pub struct TestSpecTags {
     violations: i32,
@@ -20,36 +22,6 @@ impl TestSpecTags {
             exempted_tests: 0,
         }
     }
-}
-
-struct LineIndex {
-    starts: Vec<usize>,
-    lengths: Vec<usize>,
-}
-
-fn build_line_index(content: &[u8]) -> LineIndex {
-    let len = content.len();
-    let mut starts = Vec::new();
-    let mut lengths = Vec::new();
-    let mut line_start = 0usize;
-
-    for i in 0..=len {
-        if i == len || content[i] == b'\n' {
-            let mut line_len = i - line_start;
-            if line_len > 0 && content[line_start + line_len - 1] == b'\r' {
-                line_len -= 1;
-            }
-            starts.push(line_start);
-            lengths.push(line_len);
-            line_start = i + 1;
-        }
-    }
-
-    LineIndex { starts, lengths }
-}
-
-fn get_line<'a>(content: &'a [u8], index: &LineIndex, i: usize) -> &'a [u8] {
-    &content[index.starts[i]..index.starts[i] + index.lengths[i]]
 }
 
 /// Check if line starts with TEST_FUNCTION( or PARAMETERIZED_TEST_FUNCTION(
@@ -178,29 +150,10 @@ fn has_tests_spec_tag(line: &[u8]) -> bool {
             && line[i + 4] == b's'
             && line[i + 5] == b'_'
         {
-            let mut p = i + 6;
-            while p < len
-                && ((line[p] >= b'A' && line[p] <= b'Z')
-                    || (line[p] >= b'0' && line[p] <= b'9')
-                    || line[p] == b'_')
-            {
-                p += 1;
-            }
-
-            // Check backwards for _DD_DDD pattern
-            if p - (i + 6) >= 7 {
-                let tag_end = p;
-                if tag_end >= i + 13
-                    && line[tag_end - 1].is_ascii_digit()
-                    && line[tag_end - 2].is_ascii_digit()
-                    && line[tag_end - 3].is_ascii_digit()
-                    && line[tag_end - 4] == b'_'
-                    && line[tag_end - 5].is_ascii_digit()
-                    && line[tag_end - 6].is_ascii_digit()
-                    && line[tag_end - 7] == b'_'
-                {
-                    return true;
-                }
+            // Check for a _DD_DDD suffix at the end of the tag chars
+            let tag_end = srs::id_chars_end(line, i + 6);
+            if srs::has_id_suffix(&line[i + 6..tag_end]) {
+                return true;
             }
         }
     }
@@ -281,11 +234,11 @@ impl Check for TestSpecTags {
             return;
         }
 
-        let index = build_line_index(&file.content);
-        let line_count = index.starts.len();
+        let index = LineIndex::new(&file.content);
+        let line_count = index.line_count();
 
         for i in 0..line_count {
-            let line = get_line(&file.content, &index, i);
+            let line = index.line(i + 1);
 
             let macro_type = is_test_function_line(line);
 
@@ -302,7 +255,7 @@ impl Check for TestSpecTags {
                     let mut in_multiline_comment = false;
 
                     while search_idx >= 0 {
-                        let prev = get_line(&file.content, &index, search_idx as usize);
+                        let prev = index.line(search_idx as usize + 1);
 
                         if has_tests_spec_tag(prev) {
                             found_tag = true;

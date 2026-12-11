@@ -1,0 +1,8 @@
+# Copyright (c) Microsoft. All rights reserved.
+# Licensed under the MIT license. See LICENSE file in the project root for full license information.
+
+# The oldest Rust the library must build with: ELS's pinned toolchain (ms-prod-1.97), which builds it
+# through a path dependency. With this, clippy's incompatible_msrv lint rejects std APIs that are newer.
+# It is not a rust-version in Cargo.toml, so older local cargo versions can still build the validator.
+# Keep it equal to rust_msrv in build/devops.yml, where the gate checks the crate with that toolchain.
+msrv = "1.97"

@@ -3,6 +3,7 @@
 
 use crate::checks::Check;
 use crate::config::*;
+use crate::srs;
 use std::path::MAIN_SEPARATOR;
 
 pub struct RequirementsNaming {
@@ -47,10 +48,7 @@ fn content_has_srs_tag(content: &[u8]) -> bool {
                 {
                     return true;
                 }
-                if !((content[p] >= b'A' && content[p] <= b'Z')
-                    || (content[p] >= b'0' && content[p] <= b'9')
-                    || content[p] == b'_')
-                {
+                if !srs::is_id_char(content[p]) {
                     break;
                 }
                 p += 1;
@@ -102,8 +100,7 @@ impl Check for RequirementsNaming {
             &file.path
         };
 
-        let suffix = "_requirements.md";
-        if filename.len() >= suffix.len() && filename.ends_with(suffix) {
+        if srs::has_requirements_doc_name(filename) {
             return; // Already has correct naming
         }
 
@@ -113,7 +110,7 @@ impl Check for RequirementsNaming {
                 return;
             }
             let base = &file.path[..file.path.len() - 3];
-            let new_path = format!("{}{}", base, "_requirements.md");
+            let new_path = format!("{}{}", base, srs::REQUIREMENTS_DOC_SUFFIX);
             if std::fs::rename(&file.path, &new_path).is_ok() {
                 let new_filename = if let Some(pos) = new_path.rfind(MAIN_SEPARATOR) {
                     &new_path[pos + 1..]

@@ -1,32 +1,47 @@
 // Copyright (c) Microsoft. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
-pub mod aaa_comments;
-pub mod c_build_tools_ref;
-pub mod enable_mocks;
-pub mod file_endings;
-pub mod no_backticks_in_srs;
-pub mod no_tabs;
-pub mod no_vld_include;
-pub mod requirements_naming;
-pub mod srs_consistency;
-pub mod srs_format;
-pub mod srs_uniqueness;
-pub mod test_spec_tags;
+//! The validation checks and the [`Check`] trait they implement.
+
+mod aaa_comments;
+mod c_build_tools_ref;
+mod enable_mocks;
+mod file_endings;
+mod no_backticks_in_srs;
+mod no_tabs;
+mod no_vld_include;
+mod requirements_naming;
+mod srs_consistency;
+mod srs_format;
+mod srs_uniqueness;
+mod test_spec_tags;
 
 use crate::config::{FileInfo, ValidatorConfig};
 
+/// A repository validation check.
+///
+/// The driver calls [`Check::init`] once, then [`Check::check_file`] for every file that
+/// matches [`Check::file_types`] (and lies directly in a `devdoc` directory when
+/// [`Check::requires_devdoc`] is true), then [`Check::finalize`] once. Checks print their
+/// findings to stdout as they go.
 pub trait Check {
+    /// The check's name, used by `--check` to select it.
     fn name(&self) -> &str;
+    /// A one-line description, shown by `--list-checks` and `--help`.
     fn description(&self) -> &str;
+    /// The `FILE_TYPE_*` bits (see [`crate::config`]) of the files this check reads.
     fn file_types(&self) -> u32;
+    /// Whether the check reads only files that lie directly in a `devdoc` directory.
     fn requires_devdoc(&self) -> bool;
+    /// Resets the check's state before a run.
     fn init(&mut self, config: &ValidatorConfig);
+    /// Checks one file (or collects data from it for [`Check::finalize`]).
     fn check_file(&mut self, file: &FileInfo, config: &ValidatorConfig);
-    /// Returns violation count (0 = passed)
+    /// Finishes the run and returns the violation count (0 = passed).
     fn finalize(&mut self, config: &ValidatorConfig) -> i32;
 }
 
+/// Returns every check, in the order the validator runs them.
 pub fn all_checks() -> Vec<Box<dyn Check>> {
     vec![
         Box::new(no_tabs::NoTabs::new()),

@@ -3,6 +3,7 @@
 
 use crate::checks::Check;
 use crate::config::*;
+use crate::srs;
 use std::fs;
 
 pub struct NoBackticksInSrs {
@@ -24,25 +25,21 @@ fn find_srs_backticks(content: &[u8]) -> i32 {
 
     while p + 4 < len {
         // Find 'S'
-        let srs = match content[p..].iter().position(|&b| b == b'S') {
+        let srs_start = match content[p..].iter().position(|&b| b == b'S') {
             Some(pos) => p + pos,
             None => break,
         };
 
-        if srs + 4 >= len {
+        if srs_start + 4 >= len {
             break;
         }
 
-        if content[srs + 1] == b'R' && content[srs + 2] == b'S' && content[srs + 3] == b'_' {
-            let mut q = srs + 4;
+        if content[srs_start + 1] == b'R'
+            && content[srs_start + 2] == b'S'
+            && content[srs_start + 3] == b'_'
+        {
             // Scan module/tag chars
-            while q < len
-                && ((content[q] >= b'A' && content[q] <= b'Z')
-                    || (content[q] >= b'0' && content[q] <= b'9')
-                    || content[q] == b'_')
-            {
-                q += 1;
-            }
+            let mut q = srs::id_chars_end(content, srs_start + 4);
 
             // Skip optional whitespace
             while q < len && (content[q] == b' ' || content[q] == b'\t') {
@@ -75,7 +72,7 @@ fn find_srs_backticks(content: &[u8]) -> i32 {
             }
             p = if q < len { q } else { len };
         } else {
-            p = srs + 1;
+            p = srs_start + 1;
         }
     }
 
@@ -103,14 +100,9 @@ fn fix_srs_backticks(content: &[u8]) -> Vec<u8> {
             p += 4;
 
             // Copy module/tag chars
-            while p < len
-                && ((content[p] >= b'A' && content[p] <= b'Z')
-                    || (content[p] >= b'0' && content[p] <= b'9')
-                    || content[p] == b'_')
-            {
-                result.push(content[p]);
-                p += 1;
-            }
+            let tag_end = srs::id_chars_end(content, p);
+            result.extend_from_slice(&content[p..tag_end]);
+            p = tag_end;
 
             // Copy whitespace
             while p < len && (content[p] == b' ' || content[p] == b'\t') {

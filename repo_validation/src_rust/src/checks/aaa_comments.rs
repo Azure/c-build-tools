@@ -3,6 +3,7 @@
 
 use crate::checks::Check;
 use crate::config::*;
+use crate::text::LineIndex;
 use std::collections::HashMap;
 
 pub struct AaaComments {
@@ -18,28 +19,6 @@ impl AaaComments {
             total_test_functions: 0,
             exempted_tests: 0,
         }
-    }
-}
-
-struct LineIndex {
-    starts: Vec<usize>,
-}
-
-fn build_line_index(content: &[u8]) -> LineIndex {
-    let mut starts = Vec::new();
-    starts.push(0);
-    for i in 0..content.len() {
-        if content[i] == b'\n' && i < content.len() {
-            starts.push(i + 1);
-        }
-    }
-    LineIndex { starts }
-}
-
-fn line_number_at(index: &LineIndex, pos: usize) -> usize {
-    match index.starts.binary_search(&pos) {
-        Ok(i) => i + 1,
-        Err(i) => i,
     }
 }
 
@@ -1082,7 +1061,7 @@ impl Check for AaaComments {
             return;
         }
 
-        let line_index = build_line_index(content);
+        let line_index = LineIndex::new(content);
         let test_funcs = if check_csharp_helpers {
             find_csharp_test_methods(content)
         } else {
@@ -1111,7 +1090,7 @@ impl Check for AaaComments {
             let body_start = match tf.body_start {
                 Some(pos) => pos,
                 None => {
-                    let line_num = line_number_at(&line_index, tf.match_pos);
+                    let line_num = line_index.line_of(tf.match_pos);
                     println!(
                         "  [ERROR] {}:{} {}({}) - missing AAA: arrange, act, assert",
                         file.relative_path, line_num, tf.macro_name, tf.test_name
@@ -1135,7 +1114,7 @@ impl Check for AaaComments {
                     continue; // Valid
                 }
                 // Wrong order
-                let line_num = line_number_at(&line_index, tf.match_pos);
+                let line_num = line_index.line_of(tf.match_pos);
                 println!(
                     "  [ERROR] {}:{} {}({}) - AAA comments are not in correct order (should be: arrange, act, assert)",
                     file.relative_path, line_num, tf.macro_name, tf.test_name
@@ -1222,7 +1201,7 @@ impl Check for AaaComments {
             }
 
             if !missing.is_empty() {
-                let line_num = line_number_at(&line_index, tf.match_pos);
+                let line_num = line_index.line_of(tf.match_pos);
                 println!(
                     "  [ERROR] {}:{} {}({}) - missing AAA: {}",
                     file.relative_path,

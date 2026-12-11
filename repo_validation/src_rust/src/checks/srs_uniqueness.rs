@@ -3,12 +3,14 @@
 
 use crate::checks::Check;
 use crate::config::*;
+use crate::srs;
+use crate::text::LineIndex;
 use std::collections::HashMap;
 use std::path::MAIN_SEPARATOR;
 
 struct SrsEntry {
     file_path: String,
-    line_number: i32,
+    line_number: usize,
 }
 
 pub struct SrsUniqueness {
@@ -27,20 +29,6 @@ impl SrsUniqueness {
             files_scanned: 0,
         }
     }
-}
-
-fn is_srs_module_char(c: u8) -> bool {
-    c.is_ascii_uppercase() || c.is_ascii_digit() || c == b'_'
-}
-
-fn compute_line_number(content: &[u8], offset: usize) -> i32 {
-    let mut line = 1;
-    for &byte in &content[..offset] {
-        if byte == b'\n' {
-            line += 1;
-        }
-    }
-    line
 }
 
 fn extract_filename(path: &str) -> &str {
@@ -89,6 +77,7 @@ impl Check for SrsUniqueness {
 
         let content = &file.content;
         let len = content.len();
+        let line_index = LineIndex::new(content);
         let mut p = 0usize;
 
         while p + 6 < len {
@@ -109,64 +98,33 @@ impl Check for SrsUniqueness {
                 && content[star + 5] == b'_'
             {
                 let tag_start = star + 2; // 'S' of SRS
-                let mut colon = star + 6; // after "**SRS_"
 
-                // Scan forward for ':' (end of tag)
-                while colon < len
-                    && content[colon] != b':'
-                    && content[colon] != b'\n'
-                    && content[colon] != b'\r'
-                {
-                    if !is_srs_module_char(content[colon]) {
-                        break;
-                    }
-                    colon += 1;
-                }
+                // Scan forward for ':' (end of tag), after "**SRS_"
+                let colon = srs::id_chars_end(content, star + 6);
 
                 if colon >= len || content[colon] != b':' {
                     p = star + 2;
                     continue;
                 }
 
-                // Validate tag ends with _DD_DDD
-                let tag_len = colon - tag_start;
-                if tag_len < 11 {
-                    p = star + 2;
-                    continue;
-                }
-
-                let c = content; // alias
-                if !c[colon - 1].is_ascii_digit()
-                    || !c[colon - 2].is_ascii_digit()
-                    || !c[colon - 3].is_ascii_digit()
-                    || c[colon - 4] != b'_'
-                    || !c[colon - 5].is_ascii_digit()
-                    || !c[colon - 6].is_ascii_digit()
-                    || c[colon - 7] != b'_'
-                {
-                    p = star + 2;
-                    continue;
-                }
-
-                if colon - 7 <= star + 6 {
-                    p = star + 2;
-                    continue;
-                }
-
-                if tag_len >= 256 {
-                    p = star + 2;
-                    continue;
-                }
-
                 let tag = match std::str::from_utf8(&content[tag_start..colon]) {
-                    Ok(s) => s.to_string(),
+                    Ok(s) => s,
                     Err(_) => {
                         p = star + 2;
                         continue;
                     }
                 };
 
-                let line = compute_line_number(content, star);
+                // Also skip IDs with an empty module and IDs of 256 bytes or more
+                let tag = match srs::parse_id(tag) {
+                    Some(id) if !id.module.is_empty() && tag.len() < 256 => tag.to_string(),
+                    _ => {
+                        p = star + 2;
+                        continue;
+                    }
+                };
+
+                let line = line_index.line_of(star);
                 self.total_tags += 1;
 
                 if let Some(existing) = self.tags.get(&tag) {
