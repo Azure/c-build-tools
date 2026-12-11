@@ -6,6 +6,7 @@ use repo_validator_rs::finding::{Output, Severity};
 use repo_validator_rs::report::Report;
 use repo_validator_rs::{checks, file_walker};
 use std::collections::HashSet;
+use std::path::Path;
 use std::process;
 
 /// Prints the checks' outputs and remembers which checks reported errors.
@@ -144,6 +145,11 @@ fn main() {
 
     // Normalize repo_root: strip trailing separator
     let repo_root = repo_root.trim_end_matches(['/', '\\']).to_string();
+
+    if !Path::new(&repo_root).is_dir() {
+        eprintln!("Error: --repo-root {} is not a directory", repo_root);
+        process::exit(1);
+    }
 
     // Parse exclude folders - always include deps and cmake as defaults
     let mut exclude_folders: Vec<String> = vec!["deps".to_string(), "cmake".to_string()];
