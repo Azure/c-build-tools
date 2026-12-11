@@ -30,18 +30,11 @@ impl Printer {
 /// Runs `checks` without printing their outputs, and returns the counts of their findings.
 fn run_report(config: &ValidatorConfig, checks: &mut [Box<dyn checks::Check>]) -> Report {
     let mut findings = Vec::new();
-    let mut collect = |output: Output| {
+    file_walker::run_checks(config, checks, &mut |output| {
         if let Output::Finding { finding, .. } = output {
             findings.push(finding);
         }
-    };
-    for check in checks.iter_mut() {
-        check.init(config).into_iter().for_each(&mut collect);
-    }
-    file_walker::walk_repository(config, checks, &mut collect);
-    for check in checks.iter_mut() {
-        check.finalize(config).into_iter().for_each(&mut collect);
-    }
+    });
 
     let names: Vec<&'static str> = checks.iter().map(|check| check.name()).collect();
     Report::new(&names, &findings)

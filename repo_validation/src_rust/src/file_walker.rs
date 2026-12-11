@@ -64,6 +64,22 @@ pub fn walk_repository(
     walk_directory_recursive(config, checks, Path::new(&config.repo_root), on_output);
 }
 
+/// Runs `checks` over the repository: each check's [`Check::init`], then [`walk_repository`], then
+/// each check's [`Check::finalize`]. Every output is passed to `on_output` in that order.
+pub fn run_checks(
+    config: &ValidatorConfig,
+    checks: &mut [Box<dyn Check>],
+    on_output: &mut dyn FnMut(Output),
+) {
+    for check in checks.iter_mut() {
+        check.init(config).into_iter().for_each(&mut *on_output);
+    }
+    walk_repository(config, checks, on_output);
+    for check in checks.iter_mut() {
+        check.finalize(config).into_iter().for_each(&mut *on_output);
+    }
+}
+
 fn walk_directory_recursive(
     config: &ValidatorConfig,
     checks: &mut [Box<dyn Check>],
