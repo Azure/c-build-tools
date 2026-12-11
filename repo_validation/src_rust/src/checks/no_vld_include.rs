@@ -3,15 +3,14 @@
 
 use crate::checks::Check;
 use crate::config::*;
+use crate::finding::{Finding, Output, Severity};
 use std::fs;
 
-pub struct NoVldInclude {
-    violations: i32,
-}
+pub struct NoVldInclude;
 
 impl NoVldInclude {
     pub fn new() -> Self {
-        Self { violations: 0 }
+        Self
     }
 }
 
@@ -192,7 +191,7 @@ fn parse_lines(content: &[u8]) -> Vec<LineInfo> {
 }
 
 impl Check for NoVldInclude {
-    fn name(&self) -> &str {
+    fn name(&self) -> &'static str {
         "no_vld_include"
     }
 
@@ -208,23 +207,28 @@ impl Check for NoVldInclude {
         false
     }
 
-    fn init(&mut self, _config: &ValidatorConfig) {
-        self.violations = 0;
+    fn init(&mut self, _config: &ValidatorConfig) -> Vec<Output> {
+        Vec::new()
     }
 
-    fn check_file(&mut self, file: &FileInfo, config: &ValidatorConfig) {
+    fn check_file(&mut self, file: &FileInfo, config: &ValidatorConfig) -> Vec<Output> {
+        let mut outputs = Vec::new();
         let lines = parse_lines(&file.content);
 
         // Count violations
         let mut violation_count = 0i32;
-        for line in &lines {
+        let mut first_line = 0usize;
+        for (idx, line) in lines.iter().enumerate() {
             if is_vld_include(&line.trimmed) && !line_has_force_comment(&line.trimmed) {
                 violation_count += 1;
+                if first_line == 0 {
+                    first_line = idx + 1;
+                }
             }
         }
 
         if violation_count == 0 {
-            return;
+            return outputs;
         }
 
         if config.fix_mode {
@@ -292,21 +296,28 @@ impl Check for NoVldInclude {
             }
 
             if fs::write(&file.path, &output).is_ok() {
-                println!(
+                outputs.push(Output::note(format!(
                     "  [FIXED] {} - removed {} vld.h include(s)",
                     file.relative_path, removed
-                );
+                )));
             }
         } else {
-            println!(
-                "  [ERROR] {} - contains {} vld.h include(s)",
-                file.relative_path, violation_count
-            );
-            self.violations += 1;
+            let message = format!("contains {} vld.h include(s)", violation_count);
+            outputs.push(Output::Finding {
+                text: format!("  [ERROR] {} - {}", file.relative_path, message),
+                finding: Finding {
+                    check: self.name(),
+                    severity: Severity::Error,
+                    path: Some(file.relative_path.clone()),
+                    line: Some(first_line),
+                    message,
+                },
+            });
         }
+        outputs
     }
 
-    fn finalize(&mut self, _config: &ValidatorConfig) -> i32 {
-        self.violations
+    fn finalize(&mut self, _config: &ValidatorConfig) -> Vec<Output> {
+        Vec::new()
     }
 }

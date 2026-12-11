@@ -3,24 +3,24 @@
 
 use crate::checks::Check;
 use crate::config::*;
+use crate::finding::{Finding, Output, Severity};
 use crate::srs;
+use crate::text::LineIndex;
 use std::fs;
 
-pub struct NoBackticksInSrs {
-    violations: i32,
-}
+pub struct NoBackticksInSrs;
 
 impl NoBackticksInSrs {
     pub fn new() -> Self {
-        Self { violations: 0 }
+        Self
     }
 }
 
-/// Find SRS tags with backticks in the bracketed text
+/// Find SRS tags with backticks in the bracketed text, and return their byte offsets
 /// Pattern: SRS_<MODULE>_DD_DDD : [ text with ` backticks ` ]
-fn find_srs_backticks(content: &[u8]) -> i32 {
+fn find_srs_backticks(content: &[u8]) -> Vec<usize> {
     let len = content.len();
-    let mut count = 0i32;
+    let mut offsets = Vec::new();
     let mut p = 0usize;
 
     while p + 4 < len {
@@ -66,7 +66,7 @@ fn find_srs_backticks(content: &[u8]) -> i32 {
                     }
 
                     if has_backtick && q < len && content[q] == b']' {
-                        count += 1;
+                        offsets.push(srs_start);
                     }
                 }
             }
@@ -76,7 +76,7 @@ fn find_srs_backticks(content: &[u8]) -> i32 {
         }
     }
 
-    count
+    offsets
 }
 
 /// Fix: remove backticks from SRS bracketed text
@@ -151,7 +151,7 @@ fn fix_srs_backticks(content: &[u8]) -> Vec<u8> {
 }
 
 impl Check for NoBackticksInSrs {
-    fn name(&self) -> &str {
+    fn name(&self) -> &'static str {
         "no_backticks_in_srs"
     }
 
@@ -167,33 +167,42 @@ impl Check for NoBackticksInSrs {
         false
     }
 
-    fn init(&mut self, _config: &ValidatorConfig) {
-        self.violations = 0;
+    fn init(&mut self, _config: &ValidatorConfig) -> Vec<Output> {
+        Vec::new()
     }
 
-    fn check_file(&mut self, file: &FileInfo, config: &ValidatorConfig) {
-        let match_count = find_srs_backticks(&file.content);
+    fn check_file(&mut self, file: &FileInfo, config: &ValidatorConfig) -> Vec<Output> {
+        let mut outputs = Vec::new();
+        let offsets = find_srs_backticks(&file.content);
+        let match_count = offsets.len();
 
         if match_count > 0 {
             if config.fix_mode {
                 let fixed = fix_srs_backticks(&file.content);
                 if fs::write(&file.path, &fixed).is_ok() {
-                    println!(
+                    outputs.push(Output::note(format!(
                         "  [FIXED] {} - removed backticks from {} SRS requirement(s)",
                         file.relative_path, match_count
-                    );
+                    )));
                 }
             } else {
-                println!(
-                    "  [ERROR] {} - {} SRS requirement(s) contain backticks",
-                    file.relative_path, match_count
-                );
-                self.violations += 1;
+                let message = format!("{} SRS requirement(s) contain backticks", match_count);
+                outputs.push(Output::Finding {
+                    text: format!("  [ERROR] {} - {}", file.relative_path, message),
+                    finding: Finding {
+                        check: self.name(),
+                        severity: Severity::Error,
+                        path: Some(file.relative_path.clone()),
+                        line: Some(LineIndex::new(&file.content).line_of(offsets[0])),
+                        message,
+                    },
+                });
             }
         }
+        outputs
     }
 
-    fn finalize(&mut self, _config: &ValidatorConfig) -> i32 {
-        self.violations
+    fn finalize(&mut self, _config: &ValidatorConfig) -> Vec<Output> {
+        Vec::new()
     }
 }

@@ -4,20 +4,38 @@
 use crate::checks::Check;
 use crate::config::*;
 use crate::file_walker::is_path_excluded;
+use crate::finding::{Finding, Output, Severity};
 use std::fs;
 use std::path::Path;
 use std::process::Command;
 
 pub struct CBuildToolsRef {
-    violations: i32,
     fixed: i32,
 }
 
 impl CBuildToolsRef {
     pub fn new() -> Self {
-        Self {
-            violations: 0,
-            fixed: 0,
+        Self { fixed: 0 }
+    }
+
+    /// Returns a finding with severity `severity`, printed as `text`.
+    fn finding(
+        &self,
+        severity: Severity,
+        path: Option<&str>,
+        line: Option<usize>,
+        message: String,
+        text: String,
+    ) -> Output {
+        Output::Finding {
+            finding: Finding {
+                check: self.name(),
+                severity,
+                path: path.map(str::to_string),
+                line,
+                message,
+            },
+            text,
         }
     }
 }
@@ -191,7 +209,7 @@ fn check_yaml_file(lines: &[String], expected_sha: &str) -> Option<(bool, usize,
 }
 
 impl Check for CBuildToolsRef {
-    fn name(&self) -> &str {
+    fn name(&self) -> &'static str {
         "c_build_tools_ref"
     }
 
@@ -208,14 +226,15 @@ impl Check for CBuildToolsRef {
         false
     }
 
-    fn init(&mut self, config: &ValidatorConfig) {
-        self.violations = 0;
+    fn init(&mut self, config: &ValidatorConfig) -> Vec<Output> {
         self.fixed = 0;
 
-        println!();
-        println!("  ----------------------------------------");
-        println!("  c-build-tools Ref Validation");
-        println!("  ----------------------------------------");
+        let mut outputs = vec![
+            Output::note(""),
+            Output::note("  ----------------------------------------"),
+            Output::note("  c-build-tools Ref Validation"),
+            Output::note("  ----------------------------------------"),
+        ];
 
         // Step 1: Find .gitmodules
         let gitmodules_path = format!("{}/.gitmodules", config.repo_root);
@@ -226,31 +245,41 @@ impl Check for CBuildToolsRef {
         } else if let Ok(content) = fs::read_to_string(&gitmodules_path_win) {
             content
         } else {
-            println!("  No .gitmodules file found. Skipping (not applicable).");
-            return;
+            outputs.push(Output::note(
+                "  No .gitmodules file found. Skipping (not applicable).",
+            ));
+            return outputs;
         };
 
         // Step 2: Parse c-build-tools submodule path
         let submodule_path = match find_cbt_submodule_path(&gitmodules_content) {
             Some(p) => p,
             None => {
-                println!("  No c-build-tools submodule found in .gitmodules. Skipping.");
-                return;
+                outputs.push(Output::note(
+                    "  No c-build-tools submodule found in .gitmodules. Skipping.",
+                ));
+                return outputs;
             }
         };
-        println!("  c-build-tools submodule path: {}", submodule_path);
+        outputs.push(Output::note(format!(
+            "  c-build-tools submodule path: {}",
+            submodule_path
+        )));
 
         // Step 3: Get expected SHA
         let expected_sha =
             match get_expected_sha(&config.repo_root, &submodule_path, &config.submodule_sha) {
                 Ok(sha) => sha,
                 Err(e) => {
-                    println!("  [ERROR] {}", e);
-                    self.violations = 1;
-                    return;
+                    let text = format!("  [ERROR] {}", e);
+                    outputs.push(self.finding(Severity::Error, None, None, e, text));
+                    return outputs;
                 }
             };
-        println!("  Expected submodule SHA: {}", expected_sha);
+        outputs.push(Output::note(format!(
+            "  Expected submodule SHA: {}",
+            expected_sha
+        )));
 
         // Step 4: Find all .yml files
         let mut yml_files: Vec<(String, String)> = Vec::new();
@@ -266,7 +295,13 @@ impl Check for CBuildToolsRef {
             let content = match fs::read_to_string(full_path) {
                 Ok(c) => c,
                 Err(_) => {
-                    println!("  [WARN] Cannot read file: {}", relative_path);
+                    outputs.push(self.finding(
+                        Severity::Warning,
+                        Some(relative_path),
+                        None,
+                        "Cannot read file".to_string(),
+                        format!("  [WARN] Cannot read file: {}", relative_path),
+                    ));
                     continue;
                 }
             };
@@ -282,23 +317,32 @@ impl Check for CBuildToolsRef {
             let (is_valid, ref_line_idx, ref_value) = match check_yaml_file(&lines, &expected_sha) {
                 Some(result) => result,
                 None => {
-                    println!(
-                        "  [WARN] No ref: found for c_build_tools in {}",
-                        relative_path
-                    );
+                    outputs.push(self.finding(
+                        Severity::Warning,
+                        Some(relative_path),
+                        None,
+                        "No ref: found for c_build_tools".to_string(),
+                        format!(
+                            "  [WARN] No ref: found for c_build_tools in {}",
+                            relative_path
+                        ),
+                    ));
                     continue;
                 }
             };
 
             if is_valid {
                 if ref_value == "refs/heads/master" {
-                    println!("  [OK]   {} (ref: refs/heads/master)", relative_path);
+                    outputs.push(Output::note(format!(
+                        "  [OK]   {} (ref: refs/heads/master)",
+                        relative_path
+                    )));
                 } else {
-                    println!(
+                    outputs.push(Output::note(format!(
                         "  [OK]   {} (ref: {}... matches submodule)",
                         relative_path,
                         &ref_value[..12.min(ref_value.len())]
-                    );
+                    )));
                 }
             } else {
                 let reason = if ref_value.len() == 40
@@ -316,8 +360,9 @@ impl Check for CBuildToolsRef {
                     )
                 };
 
-                println!("  [FAIL] {}", relative_path);
-                println!("         {}", reason);
+                // The file and the reason are printed first, also when --fix then fixes the ref
+                let fail_text = format!("  [FAIL] {}\n         {}", relative_path, reason);
+                let line = Some(ref_line_idx + 1);
 
                 if config.fix_mode {
                     // Replace the ref value with the expected SHA
@@ -337,35 +382,57 @@ impl Check for CBuildToolsRef {
 
                         match fs::write(full_path, new_content.as_bytes()) {
                             Ok(_) => {
-                                println!(
+                                outputs.push(Output::note(format!("  [FAIL] {}", relative_path)));
+                                outputs.push(Output::note(format!("         {}", reason)));
+                                outputs.push(Output::note(format!(
                                     "         [FIXED] Updated ref to {}...",
                                     &expected_sha[..12.min(expected_sha.len())]
-                                );
+                                )));
                                 self.fixed += 1;
                             }
                             Err(e) => {
-                                println!("         [ERROR] Failed to fix: {}", e);
-                                self.violations += 1;
+                                outputs.push(self.finding(
+                                    Severity::Error,
+                                    Some(relative_path),
+                                    line,
+                                    format!("{} (failed to fix: {})", reason, e),
+                                    format!("{}\n         [ERROR] Failed to fix: {}", fail_text, e),
+                                ));
                             }
                         }
                     } else {
-                        self.violations += 1;
+                        outputs.push(self.finding(
+                            Severity::Error,
+                            Some(relative_path),
+                            line,
+                            reason,
+                            fail_text,
+                        ));
                     }
                 } else {
-                    self.violations += 1;
+                    outputs.push(self.finding(
+                        Severity::Error,
+                        Some(relative_path),
+                        line,
+                        reason,
+                        fail_text,
+                    ));
                 }
             }
         }
+        outputs
     }
 
-    fn check_file(&mut self, _file: &FileInfo, _config: &ValidatorConfig) {
+    fn check_file(&mut self, _file: &FileInfo, _config: &ValidatorConfig) -> Vec<Output> {
         // No-op: this check does its own file walking for .yml files
+        Vec::new()
     }
 
-    fn finalize(&mut self, _config: &ValidatorConfig) -> i32 {
+    fn finalize(&mut self, _config: &ValidatorConfig) -> Vec<Output> {
+        let mut outputs = Vec::new();
         if self.fixed > 0 {
-            println!("  Files fixed: {}", self.fixed);
+            outputs.push(Output::note(format!("  Files fixed: {}", self.fixed)));
         }
-        self.violations
+        outputs
     }
 }

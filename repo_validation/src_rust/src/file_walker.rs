@@ -8,6 +8,7 @@ use std::path::{Path, MAIN_SEPARATOR};
 
 use crate::checks::Check;
 use crate::config::*;
+use crate::finding::Output;
 use crate::srs;
 
 /// Classify a filename by extension, returning a bitmask value.
@@ -52,13 +53,23 @@ pub fn is_path_excluded(relative_path: &str, exclude_folders: &[String]) -> bool
 }
 
 /// Walks `config.repo_root` and passes every file that an active check reads to that check.
+/// The checks' outputs are passed to `on_output` in the order the checks return them.
 ///
 /// Hidden entries (names starting with `.`) and `config.exclude_folders` are skipped.
-pub fn walk_repository(config: &ValidatorConfig, checks: &mut [Box<dyn Check>]) {
-    walk_directory_recursive(config, checks, Path::new(&config.repo_root));
+pub fn walk_repository(
+    config: &ValidatorConfig,
+    checks: &mut [Box<dyn Check>],
+    on_output: &mut dyn FnMut(Output),
+) {
+    walk_directory_recursive(config, checks, Path::new(&config.repo_root), on_output);
 }
 
-fn walk_directory_recursive(config: &ValidatorConfig, checks: &mut [Box<dyn Check>], dir: &Path) {
+fn walk_directory_recursive(
+    config: &ValidatorConfig,
+    checks: &mut [Box<dyn Check>],
+    dir: &Path,
+    on_output: &mut dyn FnMut(Output),
+) {
     let entries = match fs::read_dir(dir) {
         Ok(e) => e,
         Err(_) => return,
@@ -102,10 +113,10 @@ fn walk_directory_recursive(config: &ValidatorConfig, checks: &mut [Box<dyn Chec
 
         if file_type.is_dir() {
             if !is_path_excluded(&relative, &config.exclude_folders) {
-                walk_directory_recursive(config, checks, &full_path);
+                walk_directory_recursive(config, checks, &full_path, on_output);
             }
         } else if file_type.is_file() && !is_path_excluded(&relative, &config.exclude_folders) {
-            process_file(config, checks, &full_path_str, &relative);
+            process_file(config, checks, &full_path_str, &relative, on_output);
         }
     }
 }
@@ -115,6 +126,7 @@ fn process_file(
     checks: &mut [Box<dyn Check>],
     full_path: &str,
     relative_path: &str,
+    on_output: &mut dyn FnMut(Output),
 ) {
     // Extract filename
     let filename = if let Some(pos) = full_path.rfind(MAIN_SEPARATOR) {
@@ -179,7 +191,9 @@ fn process_file(
         if check.file_types() & file_type == 0 {
             continue;
         }
-        check.check_file(&file_info, config);
+        for output in check.check_file(&file_info, config) {
+            on_output(output);
+        }
     }
 }
 

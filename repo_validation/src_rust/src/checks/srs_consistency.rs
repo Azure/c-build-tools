@@ -3,6 +3,7 @@
 
 use crate::checks::Check;
 use crate::config::*;
+use crate::finding::{Finding, Output, Severity};
 use crate::{md, srs};
 use std::collections::HashMap;
 use std::fs;
@@ -33,6 +34,7 @@ struct CollectedCTag {
     text: String,
     original_match: String,
     match_index: usize,
+    line: usize,
     has_duplication: bool,
     is_incomplete: bool,
     c_file_path: String,
@@ -41,6 +43,7 @@ struct CollectedCTag {
 
 struct PlacementViolation {
     file_path: String,
+    line: usize,
     full_tag: String,
     violation: String,
 }
@@ -48,6 +51,8 @@ struct PlacementViolation {
 struct InconsistencyRecord {
     tag: String,
     c_file: String,
+    c_file_relative: String,
+    line: usize,
     c_text: String,
     md_text: String,
     original_match: String,
@@ -89,6 +94,7 @@ struct CTag {
     text: String,
     original_match: String,
     match_index: usize,
+    line: usize,
     has_duplication: bool,
     is_incomplete: bool,
 }
@@ -112,6 +118,7 @@ fn extract_c_srs_tags(content: &str) -> Vec<CTag> {
                 text: normalize_c_text(tag.text),
                 original_match: tag.comment.to_string(),
                 match_index: tag.offset,
+                line: tag.line,
                 // Check for duplication
                 has_duplication: is_block_comment && tag.comment.matches("]*/").count() > 1,
                 is_incomplete: !tag.closed,
@@ -158,8 +165,13 @@ fn is_test_file(relative_path: &str) -> bool {
     false
 }
 
-/// Fix inconsistencies in a C file by replacing comment text to match markdown
-fn fix_c_file_records(file_path: &str, inconsistencies: &[&InconsistencyRecord]) -> bool {
+/// Fix inconsistencies in a C file by replacing comment text to match markdown, adding a note
+/// for each replaced comment to `notes`
+fn fix_c_file_records(
+    file_path: &str,
+    inconsistencies: &[&InconsistencyRecord],
+    notes: &mut Vec<Output>,
+) -> bool {
     let content = match fs::read_to_string(file_path) {
         Ok(c) => c,
         Err(_) => return false,
@@ -183,11 +195,11 @@ fn fix_c_file_records(file_path: &str, inconsistencies: &[&InconsistencyRecord])
                     &result[pos + old_comment.len()..]
                 );
                 fixed_count += 1;
-                println!(
+                notes.push(Output::note(format!(
                     "  [FIXED] {} in {}",
                     inc.tag,
                     extract_filename_str(file_path)
-                );
+                )));
             }
         }
     }
@@ -318,7 +330,7 @@ fn extract_trailing_ws(s: &str) -> &str {
 }
 
 impl Check for SrsConsistency {
-    fn name(&self) -> &str {
+    fn name(&self) -> &'static str {
         "srs_consistency"
     }
 
@@ -334,20 +346,24 @@ impl Check for SrsConsistency {
         false
     }
 
-    fn init(&mut self, _config: &ValidatorConfig) {
+    fn init(&mut self, _config: &ValidatorConfig) -> Vec<Output> {
         self.md_requirements.clear();
         self.c_tags_collected.clear();
         self.placement_violations.clear();
         self.total_md_requirements = 0;
         self.c_files_scanned = 0;
+        Vec::new()
     }
 
-    fn check_file(&mut self, file: &FileInfo, _config: &ValidatorConfig) {
+    fn check_file(&mut self, file: &FileInfo, _config: &ValidatorConfig) -> Vec<Output> {
+        // This check reports everything in finalize, once it has read all the files
+        let outputs = Vec::new();
+
         // Collect markdown requirements from devdoc
         if file.type_flags & FILE_TYPE_MD != 0 && file.type_flags & FILE_FLAG_IN_DEVDOC != 0 {
             let content = match std::str::from_utf8(&file.content) {
                 Ok(s) => s,
-                Err(_) => return,
+                Err(_) => return outputs,
             };
 
             let md_tags = extract_markdown_srs_tags(content, &file.relative_path);
@@ -359,19 +375,19 @@ impl Check for SrsConsistency {
                     self.total_md_requirements += 1;
                 }
             }
-            return;
+            return outputs;
         }
 
         // Collect C/C# file tags
         if file.type_flags & (FILE_TYPE_C | FILE_TYPE_CS) == 0 {
-            return;
+            return outputs;
         }
 
         self.c_files_scanned += 1;
 
         let content = match std::str::from_utf8(&file.content) {
             Ok(s) => s,
-            Err(_) => return,
+            Err(_) => return outputs,
         };
 
         let c_tags = extract_c_srs_tags(content);
@@ -382,6 +398,7 @@ impl Check for SrsConsistency {
             if is_test && ctag.prefix == "Codes" {
                 self.placement_violations.push(PlacementViolation {
                     file_path: file.relative_path.clone(),
+                    line: ctag.line,
                     full_tag: format!("{}_{}", ctag.prefix, ctag.tag),
                     violation: "Codes_SRS_ tag found in test file (should use Tests_SRS_)"
                         .to_string(),
@@ -389,6 +406,7 @@ impl Check for SrsConsistency {
             } else if !is_test && ctag.prefix == "Tests" {
                 self.placement_violations.push(PlacementViolation {
                     file_path: file.relative_path.clone(),
+                    line: ctag.line,
                     full_tag: format!("{}_{}", ctag.prefix, ctag.tag),
                     violation: "Tests_SRS_ tag found in production file (should use Codes_SRS_)"
                         .to_string(),
@@ -401,15 +419,17 @@ impl Check for SrsConsistency {
                 text: ctag.text,
                 original_match: ctag.original_match,
                 match_index: ctag.match_index,
+                line: ctag.line,
                 has_duplication: ctag.has_duplication,
                 is_incomplete: ctag.is_incomplete,
                 c_file_path: file.path.clone(),
                 c_file_relative: file.relative_path.clone(),
             });
         }
+        outputs
     }
 
-    fn finalize(&mut self, config: &ValidatorConfig) -> i32 {
+    fn finalize(&mut self, config: &ValidatorConfig) -> Vec<Output> {
         // Now that all files have been collected, compare C tags against markdown
         let mut inconsistencies: Vec<InconsistencyRecord> = Vec::new();
 
@@ -421,6 +441,8 @@ impl Check for SrsConsistency {
                     inconsistencies.push(InconsistencyRecord {
                         tag: ctag.tag.clone(),
                         c_file: ctag.c_file_path.clone(),
+                        c_file_relative: ctag.c_file_relative.clone(),
+                        line: ctag.line,
                         c_text: ctag.text.clone(),
                         md_text: md_req.clean_text.clone(),
                         original_match: ctag.original_match.clone(),
@@ -430,17 +452,25 @@ impl Check for SrsConsistency {
             }
         }
 
-        println!();
-        println!(
-            "  SRS requirements in markdown: {}",
-            self.total_md_requirements
-        );
-        println!("  C source files scanned: {}", self.c_files_scanned);
-        println!("  Inconsistencies found: {}", inconsistencies.len());
-        println!(
-            "  Tag placement violations: {}",
-            self.placement_violations.len()
-        );
+        let mut outputs = vec![
+            Output::note(""),
+            Output::note(format!(
+                "  SRS requirements in markdown: {}",
+                self.total_md_requirements
+            )),
+            Output::note(format!(
+                "  C source files scanned: {}",
+                self.c_files_scanned
+            )),
+            Output::note(format!(
+                "  Inconsistencies found: {}",
+                inconsistencies.len()
+            )),
+            Output::note(format!(
+                "  Tag placement violations: {}",
+                self.placement_violations.len()
+            )),
+        ];
 
         if !inconsistencies.is_empty() {
             if config.fix_mode {
@@ -452,37 +482,117 @@ impl Check for SrsConsistency {
 
                 let mut fixed_count = 0;
                 for (file_path, incs) in &by_file {
-                    if fix_c_file_records(file_path, incs) {
+                    if fix_c_file_records(file_path, incs, &mut outputs) {
                         fixed_count += incs.len();
                     }
                 }
-                println!("  Fixed {} inconsistencies", fixed_count);
+                outputs.push(Output::note(format!(
+                    "  Fixed {} inconsistencies",
+                    fixed_count
+                )));
             } else {
                 for inc in &inconsistencies {
-                    println!("  [ERROR] {}", inc.tag);
-                    println!("          C file: {}", inc.c_file);
-                    println!("          C text:  '{}'", inc.c_text);
-                    println!("          MD text: '{}'", inc.md_text);
+                    outputs.push(Output::Finding {
+                        text: format!(
+                            "  [ERROR] {}\n          C file: {}\n          C text:  '{}'\n          MD text: '{}'",
+                            inc.tag, inc.c_file, inc.c_text, inc.md_text
+                        ),
+                        finding: Finding {
+                            check: self.name(),
+                            severity: Severity::Error,
+                            path: Some(inc.c_file_relative.clone()),
+                            line: Some(inc.line),
+                            message: format!(
+                                "{} is inconsistent with its requirement: C text '{}', MD text '{}'",
+                                inc.tag, inc.c_text, inc.md_text
+                            ),
+                        },
+                    });
                 }
             }
         }
 
         if !self.placement_violations.is_empty() {
-            println!();
-            println!("  Tag placement violations:");
+            outputs.push(Output::note(""));
+            outputs.push(Output::note("  Tag placement violations:"));
             for v in &self.placement_violations {
-                println!(
-                    "    [ERROR] {}: {} - {}",
-                    v.file_path, v.full_tag, v.violation
-                );
+                let message = format!("{} - {}", v.full_tag, v.violation);
+                outputs.push(Output::Finding {
+                    text: format!("    [ERROR] {}: {}", v.file_path, message),
+                    finding: Finding {
+                        check: self.name(),
+                        severity: Severity::Error,
+                        path: Some(v.file_path.clone()),
+                        line: Some(v.line),
+                        message,
+                    },
+                });
             }
         }
 
-        let unfixed = if config.fix_mode {
-            0
-        } else {
-            inconsistencies.len()
+        outputs
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finalize_reports_the_c_file_and_line_of_each_finding() {
+        // arrange
+        let mut check = SrsConsistency::new();
+        let config = ValidatorConfig {
+            repo_root: "repo".to_string(),
+            exclude_folders: Vec::new(),
+            fix_mode: false,
+            submodule_sha: None,
         };
-        (unfixed + self.placement_violations.len()) as i32
+        let requirements = FileInfo {
+            path: "repo/devdoc/m_requirements.md".to_string(),
+            relative_path: "devdoc/m_requirements.md".to_string(),
+            type_flags: FILE_TYPE_MD | FILE_FLAG_IN_DEVDOC,
+            content: b"**SRS_M_01_001: [** m shall do x. **]**\r\n".to_vec(),
+        };
+        let code = FileInfo {
+            path: "repo/src/m.c".to_string(),
+            relative_path: "src/m.c".to_string(),
+            type_flags: FILE_TYPE_C,
+            content: concat!(
+                "int a;\r\n",
+                "/*Codes_SRS_M_01_001: [ m shall do y. ]*/\r\n",
+                "/*Tests_SRS_M_01_001: [ m shall do x. ]*/\r\n"
+            )
+            .as_bytes()
+            .to_vec(),
+        };
+        check.init(&config);
+        check.check_file(&requirements, &config);
+        check.check_file(&code, &config);
+
+        // act
+        let outputs = check.finalize(&config);
+
+        // assert
+        let findings: Vec<&Finding> = outputs.iter().filter_map(Output::finding).collect();
+        assert_eq!(
+            findings,
+            [
+                &Finding {
+                    check: "srs_consistency",
+                    severity: Severity::Error,
+                    path: Some("src/m.c".to_string()),
+                    line: Some(2),
+                    message: "SRS_M_01_001 is inconsistent with its requirement: C text 'm shall do y.', MD text 'm shall do x.'".to_string(),
+                },
+                &Finding {
+                    check: "srs_consistency",
+                    severity: Severity::Error,
+                    path: Some("src/m.c".to_string()),
+                    line: Some(3),
+                    message: "Tests_SRS_M_01_001 - Tests_SRS_ tag found in production file (should use Codes_SRS_)".to_string(),
+                },
+            ]
+        );
     }
 }

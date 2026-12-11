@@ -3,6 +3,7 @@
 
 use crate::checks::Check;
 use crate::config::*;
+use crate::finding::{Finding, Output, Severity};
 use crate::srs;
 use crate::text::LineIndex;
 use std::collections::HashMap;
@@ -10,13 +11,13 @@ use std::path::MAIN_SEPARATOR;
 
 struct SrsEntry {
     file_path: String,
+    relative_path: String,
     line_number: usize,
 }
 
 pub struct SrsUniqueness {
     tags: HashMap<String, SrsEntry>,
     total_tags: i32,
-    duplicate_found: bool,
     files_scanned: i32,
 }
 
@@ -25,7 +26,6 @@ impl SrsUniqueness {
         Self {
             tags: HashMap::new(),
             total_tags: 0,
-            duplicate_found: false,
             files_scanned: 0,
         }
     }
@@ -42,7 +42,7 @@ fn extract_filename(path: &str) -> &str {
 }
 
 impl Check for SrsUniqueness {
-    fn name(&self) -> &str {
+    fn name(&self) -> &'static str {
         "srs_uniqueness"
     }
 
@@ -58,19 +58,20 @@ impl Check for SrsUniqueness {
         true
     }
 
-    fn init(&mut self, _config: &ValidatorConfig) {
+    fn init(&mut self, _config: &ValidatorConfig) -> Vec<Output> {
         self.tags.clear();
         self.total_tags = 0;
-        self.duplicate_found = false;
         self.files_scanned = 0;
+        Vec::new()
     }
 
-    fn check_file(&mut self, file: &FileInfo, _config: &ValidatorConfig) {
+    fn check_file(&mut self, file: &FileInfo, _config: &ValidatorConfig) -> Vec<Output> {
+        let mut outputs = Vec::new();
         if file.type_flags & FILE_TYPE_MD == 0 {
-            return;
+            return outputs;
         }
         if file.type_flags & FILE_FLAG_IN_DEVDOC == 0 {
-            return;
+            return outputs;
         }
 
         self.files_scanned += 1;
@@ -128,22 +129,31 @@ impl Check for SrsUniqueness {
                 self.total_tags += 1;
 
                 if let Some(existing) = self.tags.get(&tag) {
-                    self.duplicate_found = true;
-
                     let fname1 = extract_filename(&existing.file_path);
                     let fname2 = extract_filename(&file.path);
 
-                    println!("  [ERROR] Duplicate SRS tag: {}", tag);
-                    println!(
-                        "          First occurrence: {}:{}",
-                        fname1, existing.line_number
-                    );
-                    println!("          Duplicate found in: {}:{}", fname2, line);
+                    outputs.push(Output::Finding {
+                        text: format!(
+                            "  [ERROR] Duplicate SRS tag: {}\n          First occurrence: {}:{}\n          Duplicate found in: {}:{}",
+                            tag, fname1, existing.line_number, fname2, line
+                        ),
+                        finding: Finding {
+                            check: self.name(),
+                            severity: Severity::Error,
+                            path: Some(file.relative_path.clone()),
+                            line: Some(line),
+                            message: format!(
+                                "Duplicate SRS tag: {} (first occurrence: {}:{})",
+                                tag, existing.relative_path, existing.line_number
+                            ),
+                        },
+                    });
                 } else {
                     self.tags.insert(
                         tag,
                         SrsEntry {
                             file_path: file.path.clone(),
+                            relative_path: file.relative_path.clone(),
                             line_number: line,
                         },
                     );
@@ -154,17 +164,17 @@ impl Check for SrsUniqueness {
                 p = star + 1;
             }
         }
+        outputs
     }
 
-    fn finalize(&mut self, _config: &ValidatorConfig) -> i32 {
-        println!();
-        println!("  Requirement documents scanned: {}", self.files_scanned);
-        println!("  Total SRS tags found: {}", self.total_tags);
-
-        if self.duplicate_found {
-            1
-        } else {
-            0
-        }
+    fn finalize(&mut self, _config: &ValidatorConfig) -> Vec<Output> {
+        vec![
+            Output::note(""),
+            Output::note(format!(
+                "  Requirement documents scanned: {}",
+                self.files_scanned
+            )),
+            Output::note(format!("  Total SRS tags found: {}", self.total_tags)),
+        ]
     }
 }

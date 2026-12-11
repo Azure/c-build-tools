@@ -3,20 +3,19 @@
 
 use crate::checks::Check;
 use crate::config::*;
+use crate::finding::{Finding, Output, Severity};
 use std::fs;
 
-pub struct FileEndings {
-    violations: i32,
-}
+pub struct FileEndings;
 
 impl FileEndings {
     pub fn new() -> Self {
-        Self { violations: 0 }
+        Self
     }
 }
 
 impl Check for FileEndings {
-    fn name(&self) -> &str {
+    fn name(&self) -> &'static str {
         "file_endings"
     }
 
@@ -32,14 +31,15 @@ impl Check for FileEndings {
         false
     }
 
-    fn init(&mut self, _config: &ValidatorConfig) {
-        self.violations = 0;
+    fn init(&mut self, _config: &ValidatorConfig) -> Vec<Output> {
+        Vec::new()
     }
 
-    fn check_file(&mut self, file: &FileInfo, config: &ValidatorConfig) {
+    fn check_file(&mut self, file: &FileInfo, config: &ValidatorConfig) -> Vec<Output> {
+        let mut outputs = Vec::new();
         let content = &file.content;
         if content.is_empty() {
-            return;
+            return outputs;
         }
 
         let last_byte = content[content.len() - 1];
@@ -51,7 +51,7 @@ impl Check for FileEndings {
 
         if last_byte == b'\n' && second_last == b'\r' {
             // Proper CRLF ending
-            return;
+            return outputs;
         }
 
         let issue = if last_byte == b'\n' {
@@ -69,39 +69,48 @@ impl Check for FileEndings {
                 new_content.extend_from_slice(&content[..content.len() - 1]);
                 new_content.extend_from_slice(b"\r\n");
                 if fs::write(&file.path, &new_content).is_ok() {
-                    println!(
+                    outputs.push(Output::note(format!(
                         "  [FIXED] {} - converted LF to CRLF at end of file",
                         file.relative_path
-                    );
+                    )));
                 }
             } else if last_byte == b'\r' {
                 // CR only - append LF
                 let mut new_content = content.clone();
                 new_content.push(b'\n');
                 if fs::write(&file.path, &new_content).is_ok() {
-                    println!(
+                    outputs.push(Output::note(format!(
                         "  [FIXED] {} - appended LF after CR at end of file",
                         file.relative_path
-                    );
+                    )));
                 }
             } else {
                 // No newline - append CRLF
                 let mut new_content = content.clone();
                 new_content.extend_from_slice(b"\r\n");
                 if fs::write(&file.path, &new_content).is_ok() {
-                    println!(
+                    outputs.push(Output::note(format!(
                         "  [FIXED] {} - appended CRLF at end of file",
                         file.relative_path
-                    );
+                    )));
                 }
             }
         } else {
-            println!("  [ERROR] {} - {}", file.relative_path, issue);
-            self.violations += 1;
+            outputs.push(Output::Finding {
+                text: format!("  [ERROR] {} - {}", file.relative_path, issue),
+                finding: Finding {
+                    check: self.name(),
+                    severity: Severity::Error,
+                    path: Some(file.relative_path.clone()),
+                    line: None,
+                    message: issue.to_string(),
+                },
+            });
         }
+        outputs
     }
 
-    fn finalize(&mut self, _config: &ValidatorConfig) -> i32 {
-        self.violations
+    fn finalize(&mut self, _config: &ValidatorConfig) -> Vec<Output> {
+        Vec::new()
     }
 }

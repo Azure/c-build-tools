@@ -2,8 +2,29 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 use repo_validator_rs::config::ValidatorConfig;
+use repo_validator_rs::finding::{Output, Severity};
 use repo_validator_rs::{checks, file_walker};
+use std::collections::HashSet;
 use std::process;
+
+/// Prints the checks' outputs and remembers which checks reported errors.
+struct Printer {
+    failed_checks: HashSet<&'static str>,
+}
+
+impl Printer {
+    fn print(&mut self, output: Output) {
+        match output {
+            Output::Finding { finding, text } => {
+                if finding.severity == Severity::Error {
+                    self.failed_checks.insert(finding.check);
+                }
+                println!("{}", text);
+            }
+            Output::Note(note) => println!("{}", note),
+        }
+    }
+}
 
 fn print_usage(program_name: &str, checks: &[Box<dyn checks::Check>]) {
     println!("Usage: {} --repo-root <path> [options]\n", program_name);
@@ -156,37 +177,42 @@ fn main() {
     }
     println!("\n");
 
+    let mut printer = Printer {
+        failed_checks: HashSet::new(),
+    };
+
     // Initialize checks
     for check in active_checks.iter_mut() {
-        check.init(&config);
+        for output in check.init(&config) {
+            printer.print(output);
+        }
     }
 
     // Walk repository and run checks
     println!("Scanning repository...");
-    file_walker::walk_repository(&config, &mut active_checks);
+    file_walker::walk_repository(&config, &mut active_checks, &mut |output| {
+        printer.print(output)
+    });
 
     // Finalize checks
-    let mut total_violations = 0;
+    let mut any_failed = false;
     println!();
     println!("========================================");
     println!("Validation Summary");
     println!("========================================");
 
     for check in active_checks.iter_mut() {
-        let check_result = check.finalize(&config);
-        let status = if check_result == 0 {
-            "PASSED"
-        } else {
-            "FAILED"
-        };
-        println!("  {:<25} [{}]", check.name(), status);
-        if check_result > 0 {
-            total_violations += check_result;
+        for output in check.finalize(&config) {
+            printer.print(output);
         }
+        let failed = printer.failed_checks.contains(check.name());
+        let status = if failed { "FAILED" } else { "PASSED" };
+        println!("  {:<25} [{}]", check.name(), status);
+        any_failed |= failed;
     }
 
     println!();
-    if total_violations > 0 {
+    if any_failed {
         println!("[VALIDATION FAILED]");
         process::exit(1);
     } else {

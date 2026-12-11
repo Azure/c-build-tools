@@ -17,28 +17,31 @@ mod srs_uniqueness;
 mod test_spec_tags;
 
 use crate::config::{FileInfo, ValidatorConfig};
+use crate::finding::Output;
 
 /// A repository validation check.
 ///
 /// The driver calls [`Check::init`] once, then [`Check::check_file`] for every file that
 /// matches [`Check::file_types`] (and lies directly in a `devdoc` directory when
-/// [`Check::requires_devdoc`] is true), then [`Check::finalize`] once. Checks print their
-/// findings to stdout as they go.
+/// [`Check::requires_devdoc`] is true), then [`Check::finalize`] once. Each call returns the
+/// check's [`Output`]s in the order they are printed; the check passes when none of its outputs
+/// is a finding with [`Severity::Error`](crate::finding::Severity::Error). Checks do not print.
 pub trait Check {
-    /// The check's name, used by `--check` to select it.
-    fn name(&self) -> &str;
+    /// The check's name, used by `--check` to select it and in its findings.
+    fn name(&self) -> &'static str;
     /// A one-line description, shown by `--list-checks` and `--help`.
     fn description(&self) -> &str;
     /// The `FILE_TYPE_*` bits (see [`crate::config`]) of the files this check reads.
     fn file_types(&self) -> u32;
     /// Whether the check reads only files that lie directly in a `devdoc` directory.
     fn requires_devdoc(&self) -> bool;
-    /// Resets the check's state before a run.
-    fn init(&mut self, config: &ValidatorConfig);
+    /// Resets the check's state before a run. A check that does not read files through the
+    /// driver does its work here.
+    fn init(&mut self, config: &ValidatorConfig) -> Vec<Output>;
     /// Checks one file (or collects data from it for [`Check::finalize`]).
-    fn check_file(&mut self, file: &FileInfo, config: &ValidatorConfig);
-    /// Finishes the run and returns the violation count (0 = passed).
-    fn finalize(&mut self, config: &ValidatorConfig) -> i32;
+    fn check_file(&mut self, file: &FileInfo, config: &ValidatorConfig) -> Vec<Output>;
+    /// Finishes the run.
+    fn finalize(&mut self, config: &ValidatorConfig) -> Vec<Output>;
 }
 
 /// Returns every check, in the order the validator runs them.

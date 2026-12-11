@@ -3,20 +3,19 @@
 
 use crate::checks::Check;
 use crate::config::*;
+use crate::finding::{Finding, Output, Severity};
 use std::fs;
 
-pub struct NoTabs {
-    violations: i32,
-}
+pub struct NoTabs;
 
 impl NoTabs {
     pub fn new() -> Self {
-        Self { violations: 0 }
+        Self
     }
 }
 
 impl Check for NoTabs {
-    fn name(&self) -> &str {
+    fn name(&self) -> &'static str {
         "no_tabs"
     }
 
@@ -32,20 +31,20 @@ impl Check for NoTabs {
         false
     }
 
-    fn init(&mut self, _config: &ValidatorConfig) {
-        self.violations = 0;
+    fn init(&mut self, _config: &ValidatorConfig) -> Vec<Output> {
+        Vec::new()
     }
 
-    fn check_file(&mut self, file: &FileInfo, config: &ValidatorConfig) {
+    fn check_file(&mut self, file: &FileInfo, config: &ValidatorConfig) -> Vec<Output> {
         let content = &file.content;
-        let mut tab_count = 0i32;
-        let mut first_tab_line: i32 = -1;
-        let mut current_line = 1i32;
+        let mut tab_count = 0usize;
+        let mut first_tab_line = 0usize;
+        let mut current_line = 1usize;
 
         for &b in content.iter() {
             if b == b'\t' {
                 tab_count += 1;
-                if first_tab_line < 0 {
+                if first_tab_line == 0 {
                     first_tab_line = current_line;
                 }
             }
@@ -54,9 +53,10 @@ impl Check for NoTabs {
             }
         }
 
+        let mut outputs = Vec::new();
         if tab_count > 0 {
             if config.fix_mode {
-                let mut new_content = Vec::with_capacity(content.len() + (tab_count as usize) * 3);
+                let mut new_content = Vec::with_capacity(content.len() + tab_count * 3);
                 for &b in content.iter() {
                     if b == b'\t' {
                         new_content.extend_from_slice(b"    ");
@@ -65,22 +65,73 @@ impl Check for NoTabs {
                     }
                 }
                 if fs::write(&file.path, &new_content).is_ok() {
-                    println!(
+                    outputs.push(Output::note(format!(
                         "  [FIXED] {} - replaced {} tab(s) with spaces",
                         file.relative_path, tab_count
-                    );
+                    )));
                 }
             } else {
-                println!(
-                    "  [ERROR] {} - contains {} tab(s), first at line {}",
-                    file.relative_path, tab_count, first_tab_line
+                let message = format!(
+                    "contains {} tab(s), first at line {}",
+                    tab_count, first_tab_line
                 );
-                self.violations += 1;
+                outputs.push(Output::Finding {
+                    text: format!("  [ERROR] {} - {}", file.relative_path, message),
+                    finding: Finding {
+                        check: self.name(),
+                        severity: Severity::Error,
+                        path: Some(file.relative_path.clone()),
+                        line: Some(first_tab_line),
+                        message,
+                    },
+                });
             }
         }
+        outputs
     }
 
-    fn finalize(&mut self, _config: &ValidatorConfig) -> i32 {
-        self.violations
+    fn finalize(&mut self, _config: &ValidatorConfig) -> Vec<Output> {
+        Vec::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn check_file_reports_an_error_at_the_first_tab() {
+        // arrange
+        let mut check = NoTabs::new();
+        let config = ValidatorConfig {
+            repo_root: "repo".to_string(),
+            exclude_folders: Vec::new(),
+            fix_mode: false,
+            submodule_sha: None,
+        };
+        let file = FileInfo {
+            path: "repo/src/a.c".to_string(),
+            relative_path: "src/a.c".to_string(),
+            type_flags: FILE_TYPE_C,
+            content: b"int a;\r\n\tint b;\r\n\tint c;\r\n".to_vec(),
+        };
+
+        // act
+        let outputs = check.check_file(&file, &config);
+
+        // assert
+        assert_eq!(
+            outputs,
+            [Output::Finding {
+                finding: Finding {
+                    check: "no_tabs",
+                    severity: Severity::Error,
+                    path: Some("src/a.c".to_string()),
+                    line: Some(2),
+                    message: "contains 2 tab(s), first at line 2".to_string(),
+                },
+                text: "  [ERROR] src/a.c - contains 2 tab(s), first at line 2".to_string(),
+            }]
+        );
     }
 }

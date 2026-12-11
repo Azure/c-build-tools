@@ -3,6 +3,7 @@
 
 use crate::checks::Check;
 use crate::config::*;
+use crate::finding::{Finding, Output, Severity};
 use crate::text::LineIndex;
 use std::collections::HashMap;
 
@@ -18,6 +19,27 @@ impl AaaComments {
             violations: 0,
             total_test_functions: 0,
             exempted_tests: 0,
+        }
+    }
+
+    /// Returns the error for test function `tf` at line `line` of `file`.
+    fn test_function_error(
+        &self,
+        file: &FileInfo,
+        line: usize,
+        tf: &TestFuncMatch,
+        problem: &str,
+    ) -> Output {
+        let message = format!("{}({}) - {}", tf.macro_name, tf.test_name, problem);
+        Output::Finding {
+            text: format!("  [ERROR] {}:{} {}", file.relative_path, line, message),
+            finding: Finding {
+                check: self.name(),
+                severity: Severity::Error,
+                path: Some(file.relative_path.clone()),
+                line: Some(line),
+                message,
+            },
         }
     }
 }
@@ -1013,7 +1035,7 @@ fn contains_identifier(body: &[u8], name: &[u8]) -> bool {
 }
 
 impl Check for AaaComments {
-    fn name(&self) -> &str {
+    fn name(&self) -> &'static str {
         "aaa_comments"
     }
 
@@ -1029,36 +1051,38 @@ impl Check for AaaComments {
         false
     }
 
-    fn init(&mut self, _config: &ValidatorConfig) {
+    fn init(&mut self, _config: &ValidatorConfig) -> Vec<Output> {
         self.violations = 0;
         self.total_test_functions = 0;
         self.exempted_tests = 0;
+        Vec::new()
     }
 
-    fn check_file(&mut self, file: &FileInfo, _config: &ValidatorConfig) {
+    fn check_file(&mut self, file: &FileInfo, _config: &ValidatorConfig) -> Vec<Output> {
+        let mut outputs = Vec::new();
         if file.type_flags & (FILE_TYPE_C | FILE_TYPE_CS) == 0 {
-            return;
+            return outputs;
         }
 
         let filename = extract_filename(&file.path);
         let (check_helpers, check_csharp_helpers) = if file.type_flags & FILE_TYPE_C != 0 {
             // Only check C unit tests. Preserve the historical integration-test exclusion.
             if !filename.ends_with("_ut.c") {
-                return;
+                return outputs;
             }
             (true, false)
         } else if file.type_flags & FILE_TYPE_CS != 0 {
             if !filename.to_ascii_lowercase().ends_with("tests.cs") {
-                return;
+                return outputs;
             }
             (true, true)
         } else {
-            return;
+            return outputs;
         };
 
         let content = &file.content;
         if content.is_empty() {
-            return;
+            return outputs;
         }
 
         let line_index = LineIndex::new(content);
@@ -1069,7 +1093,7 @@ impl Check for AaaComments {
         };
 
         if test_funcs.is_empty() {
-            return;
+            return outputs;
         }
 
         // Lazy-init helper functions
@@ -1091,10 +1115,12 @@ impl Check for AaaComments {
                 Some(pos) => pos,
                 None => {
                     let line_num = line_index.line_of(tf.match_pos);
-                    println!(
-                        "  [ERROR] {}:{} {}({}) - missing AAA: arrange, act, assert",
-                        file.relative_path, line_num, tf.macro_name, tf.test_name
-                    );
+                    outputs.push(self.test_function_error(
+                        file,
+                        line_num,
+                        tf,
+                        "missing AAA: arrange, act, assert",
+                    ));
                     self.violations += 1;
                     continue;
                 }
@@ -1115,10 +1141,12 @@ impl Check for AaaComments {
                 }
                 // Wrong order
                 let line_num = line_index.line_of(tf.match_pos);
-                println!(
-                    "  [ERROR] {}:{} {}({}) - AAA comments are not in correct order (should be: arrange, act, assert)",
-                    file.relative_path, line_num, tf.macro_name, tf.test_name
-                );
+                outputs.push(self.test_function_error(
+                    file,
+                    line_num,
+                    tf,
+                    "AAA comments are not in correct order (should be: arrange, act, assert)",
+                ));
                 self.violations += 1;
                 continue;
             }
@@ -1202,26 +1230,26 @@ impl Check for AaaComments {
 
             if !missing.is_empty() {
                 let line_num = line_index.line_of(tf.match_pos);
-                println!(
-                    "  [ERROR] {}:{} {}({}) - missing AAA: {}",
-                    file.relative_path,
+                outputs.push(self.test_function_error(
+                    file,
                     line_num,
-                    tf.macro_name,
-                    tf.test_name,
-                    missing.join(", ")
-                );
+                    tf,
+                    &format!("missing AAA: {}", missing.join(", ")),
+                ));
                 self.violations += 1;
             }
         }
+        outputs
     }
 
-    fn finalize(&mut self, _config: &ValidatorConfig) -> i32 {
-        println!();
-        println!(
-            "  Test functions: {}, exempted: {}, violations: {}",
-            self.total_test_functions, self.exempted_tests, self.violations
-        );
-        self.violations
+    fn finalize(&mut self, _config: &ValidatorConfig) -> Vec<Output> {
+        vec![
+            Output::note(""),
+            Output::note(format!(
+                "  Test functions: {}, exempted: {}, violations: {}",
+                self.total_test_functions, self.exempted_tests, self.violations
+            )),
+        ]
     }
 }
 

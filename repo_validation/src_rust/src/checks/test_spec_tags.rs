@@ -3,6 +3,7 @@
 
 use crate::checks::Check;
 use crate::config::*;
+use crate::finding::{Finding, Output, Severity};
 use crate::srs;
 use crate::text::LineIndex;
 
@@ -193,7 +194,7 @@ fn is_comment_line(line: &[u8]) -> bool {
 }
 
 impl Check for TestSpecTags {
-    fn name(&self) -> &str {
+    fn name(&self) -> &'static str {
         "test_spec_tags"
     }
 
@@ -209,16 +210,18 @@ impl Check for TestSpecTags {
         false
     }
 
-    fn init(&mut self, _config: &ValidatorConfig) {
+    fn init(&mut self, _config: &ValidatorConfig) -> Vec<Output> {
         self.violations = 0;
         self.total_test_functions = 0;
         self.tests_with_tags = 0;
         self.exempted_tests = 0;
+        Vec::new()
     }
 
-    fn check_file(&mut self, file: &FileInfo, _config: &ValidatorConfig) {
+    fn check_file(&mut self, file: &FileInfo, _config: &ValidatorConfig) -> Vec<Output> {
+        let mut outputs = Vec::new();
         if file.type_flags & FILE_TYPE_C == 0 {
-            return;
+            return outputs;
         }
 
         // Check filename ends with _ut.c
@@ -231,7 +234,7 @@ impl Check for TestSpecTags {
         };
 
         if filename.len() < 5 || !filename.ends_with("_ut.c") {
-            return;
+            return outputs;
         }
 
         let index = LineIndex::new(&file.content);
@@ -302,26 +305,32 @@ impl Check for TestSpecTags {
                             "TEST_FUNCTION"
                         };
                         let test_name = extract_test_name(line, macro_type);
-                        println!(
-                            "  [ERROR] {}:{} {}({}) - missing spec tag",
-                            file.relative_path,
-                            i + 1,
-                            macro_name,
-                            test_name
-                        );
+                        let message = format!("{}({}) - missing spec tag", macro_name, test_name);
+                        outputs.push(Output::Finding {
+                            text: format!("  [ERROR] {}:{} {}", file.relative_path, i + 1, message),
+                            finding: Finding {
+                                check: self.name(),
+                                severity: Severity::Error,
+                                path: Some(file.relative_path.clone()),
+                                line: Some(i + 1),
+                                message,
+                            },
+                        });
                         self.violations += 1;
                     }
                 }
             }
         }
+        outputs
     }
 
-    fn finalize(&mut self, _config: &ValidatorConfig) -> i32 {
-        println!();
-        println!(
-            "  Unit test files: TEST_FUNCTION declarations: {}, with tags: {}, exempted: {}, missing: {}",
-            self.total_test_functions, self.tests_with_tags, self.exempted_tests, self.violations
-        );
-        self.violations
+    fn finalize(&mut self, _config: &ValidatorConfig) -> Vec<Output> {
+        vec![
+            Output::note(""),
+            Output::note(format!(
+                "  Unit test files: TEST_FUNCTION declarations: {}, with tags: {}, exempted: {}, missing: {}",
+                self.total_test_functions, self.tests_with_tags, self.exempted_tests, self.violations
+            )),
+        ]
     }
 }
