@@ -3,8 +3,10 @@
 
 //! What the checks report: [`Finding`]s, and the other lines of their output.
 
+use std::path::MAIN_SEPARATOR;
+
 /// How serious a [`Finding`] is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Severity {
     /// A violation. A validation run fails when any check reports an error.
     Error,
@@ -19,8 +21,9 @@ pub struct Finding {
     pub check: &'static str,
     /// Whether the finding fails the run.
     pub severity: Severity,
-    /// The file, relative to the repository root, or `None` when the finding is not about a file
-    /// (for example when `git` cannot be run).
+    /// The file, relative to the repository root and with `/` separators on every platform (see
+    /// [`slash_path`]), or `None` when the finding is not about a file (for example when `git`
+    /// cannot be run).
     pub path: Option<String>,
     /// The 1-based line in `path` that the finding is about (the first one when the finding counts
     /// several occurrences), or `None` when the finding is about the file as a whole or not about
@@ -60,5 +63,29 @@ impl Output {
             Output::Finding { finding, .. } => Some(finding),
             Output::Note(_) => None,
         }
+    }
+}
+
+/// Returns `path` with the platform's separator replaced by `/`, the form [`Finding::path`] holds,
+/// so that a path is the same key on Windows and Linux. The text a check prints keeps the
+/// platform's separator.
+pub fn slash_path(path: &str) -> String {
+    path.replace(MAIN_SEPARATOR, "/")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn slash_path_replaces_the_platform_separator_with_a_slash() {
+        // arrange
+        let path = format!("src{0}checks{0}a.c", MAIN_SEPARATOR);
+
+        // act
+        let result = slash_path(&path);
+
+        // assert
+        assert_eq!(result, "src/checks/a.c");
     }
 }

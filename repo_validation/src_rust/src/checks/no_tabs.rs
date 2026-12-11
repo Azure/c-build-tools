@@ -3,7 +3,7 @@
 
 use crate::checks::Check;
 use crate::config::*;
-use crate::finding::{Finding, Output, Severity};
+use crate::finding::{slash_path, Finding, Output, Severity};
 use std::fs;
 
 pub struct NoTabs;
@@ -71,16 +71,16 @@ impl Check for NoTabs {
                     )));
                 }
             } else {
-                let message = format!(
-                    "contains {} tab(s), first at line {}",
-                    tab_count, first_tab_line
-                );
+                let message = format!("contains {} tab(s)", tab_count);
                 outputs.push(Output::Finding {
-                    text: format!("  [ERROR] {} - {}", file.relative_path, message),
+                    text: format!(
+                        "  [ERROR] {} - {}, first at line {}",
+                        file.relative_path, message, first_tab_line
+                    ),
                     finding: Finding {
                         check: self.name(),
                         severity: Severity::Error,
-                        path: Some(file.relative_path.clone()),
+                        path: Some(slash_path(&file.relative_path)),
                         line: Some(first_tab_line),
                         message,
                     },
@@ -128,7 +128,7 @@ mod tests {
                     severity: Severity::Error,
                     path: Some("src/a.c".to_string()),
                     line: Some(2),
-                    message: "contains 2 tab(s), first at line 2".to_string(),
+                    message: "contains 2 tab(s)".to_string(),
                 },
                 text: "  [ERROR] src/a.c - contains 2 tab(s), first at line 2".to_string(),
             }]

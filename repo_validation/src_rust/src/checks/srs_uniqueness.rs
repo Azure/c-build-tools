@@ -3,7 +3,7 @@
 
 use crate::checks::Check;
 use crate::config::*;
-use crate::finding::{Finding, Output, Severity};
+use crate::finding::{slash_path, Finding, Output, Severity};
 use crate::srs;
 use crate::text::LineIndex;
 use std::collections::HashMap;
@@ -140,7 +140,7 @@ impl Check for SrsUniqueness {
                         finding: Finding {
                             check: self.name(),
                             severity: Severity::Error,
-                            path: Some(file.relative_path.clone()),
+                            path: Some(slash_path(&file.relative_path)),
                             line: Some(line),
                             message: format!(
                                 "Duplicate SRS tag: {} (first occurrence: {}:{})",

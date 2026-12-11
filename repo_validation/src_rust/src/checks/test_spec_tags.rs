@@ -3,7 +3,7 @@
 
 use crate::checks::Check;
 use crate::config::*;
-use crate::finding::{Finding, Output, Severity};
+use crate::finding::{slash_path, Finding, Output, Severity};
 use crate::srs;
 use crate::text::LineIndex;
 
@@ -311,7 +311,7 @@ impl Check for TestSpecTags {
                             finding: Finding {
                                 check: self.name(),
                                 severity: Severity::Error,
-                                path: Some(file.relative_path.clone()),
+                                path: Some(slash_path(&file.relative_path)),
                                 line: Some(i + 1),
                                 message,
                             },

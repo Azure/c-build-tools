@@ -3,7 +3,7 @@
 
 use crate::checks::Check;
 use crate::config::*;
-use crate::finding::{Finding, Output, Severity};
+use crate::finding::{slash_path, Finding, Output, Severity};
 use crate::{md, srs};
 use std::collections::HashMap;
 use std::fs;
@@ -500,7 +500,7 @@ impl Check for SrsConsistency {
                         finding: Finding {
                             check: self.name(),
                             severity: Severity::Error,
-                            path: Some(inc.c_file_relative.clone()),
+                            path: Some(slash_path(&inc.c_file_relative)),
                             line: Some(inc.line),
                             message: format!(
                                 "{} is inconsistent with its requirement: C text '{}', MD text '{}'",
@@ -522,7 +522,7 @@ impl Check for SrsConsistency {
                     finding: Finding {
                         check: self.name(),
                         severity: Severity::Error,
-                        path: Some(v.file_path.clone()),
+                        path: Some(slash_path(&v.file_path)),
                         line: Some(v.line),
                         message,
                     },

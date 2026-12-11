@@ -3,7 +3,7 @@
 
 use crate::checks::Check;
 use crate::config::*;
-use crate::finding::{Finding, Output, Severity};
+use crate::finding::{slash_path, Finding, Output, Severity};
 use std::fs;
 
 pub struct EnableMocks;
@@ -261,7 +261,7 @@ impl Check for EnableMocks {
                 finding: Finding {
                     check: self.name(),
                     severity: Severity::Error,
-                    path: Some(file.relative_path.clone()),
+                    path: Some(slash_path(&file.relative_path)),
                     line: Some(first_line),
                     message,
                 },

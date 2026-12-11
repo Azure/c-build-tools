@@ -3,7 +3,7 @@
 
 use crate::checks::Check;
 use crate::config::*;
-use crate::finding::{Finding, Output, Severity};
+use crate::finding::{slash_path, Finding, Output, Severity};
 use crate::srs;
 use std::path::MAIN_SEPARATOR;
 
@@ -129,7 +129,7 @@ impl Check for RequirementsNaming {
                     finding: Finding {
                         check: self.name(),
                         severity: Severity::Error,
-                        path: Some(file.relative_path.clone()),
+                        path: Some(slash_path(&file.relative_path)),
                         line: None,
                         message: "Failed to rename".to_string(),
                     },
@@ -142,7 +142,7 @@ impl Check for RequirementsNaming {
                 finding: Finding {
                     check: self.name(),
                     severity: Severity::Error,
-                    path: Some(file.relative_path.clone()),
+                    path: Some(slash_path(&file.relative_path)),
                     line: None,
                     message: message.to_string(),
                 },

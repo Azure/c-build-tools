@@ -4,7 +4,7 @@
 use crate::checks::Check;
 use crate::config::*;
 use crate::file_walker::is_path_excluded;
-use crate::finding::{Finding, Output, Severity};
+use crate::finding::{slash_path, Finding, Output, Severity};
 use std::fs;
 use std::path::Path;
 use std::process::Command;
@@ -31,7 +31,7 @@ impl CBuildToolsRef {
             finding: Finding {
                 check: self.name(),
                 severity,
-                path: path.map(str::to_string),
+                path: path.map(slash_path),
                 line,
                 message,
             },
