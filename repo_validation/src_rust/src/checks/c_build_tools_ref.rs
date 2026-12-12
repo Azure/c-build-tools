@@ -292,6 +292,9 @@ impl Check for CBuildToolsRef {
 
         // Step 5: Check each YAML file
         for (full_path, relative_path) in &yml_files {
+            if config.excludes_for(self.name(), relative_path) {
+                continue;
+            }
             let content = match fs::read_to_string(full_path) {
                 Ok(c) => c,
                 Err(_) => {

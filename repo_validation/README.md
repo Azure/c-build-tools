@@ -56,6 +56,22 @@ This approach ensures that:
 - Common patterns (cmake, deps) are excluded by default for convenience
 - You can add project-specific exclusions as needed
 
+### Turning Checks Off for a Repository
+
+A repository can turn off a check, or exclude folders or files from one check only:
+
+```cmake
+add_repo_validation(my_project
+    EXCLUDE_FOLDERS cmake deps
+    DISABLE_CHECKS aaa_comments
+    CHECK_EXCLUDE_FOLDERS no_tabs=third_party srs_format=devdoc/legacy)
+```
+
+- `DISABLE_CHECKS` lists checks that the repository does not run. Use it to take a new version of c-build-tools before the repository is clean for a new check, and remove it once the check passes.
+- `CHECK_EXCLUDE_FOLDERS` lists `<check>=<folder>` items. Each excludes a folder or file, relative to the repository root, from that check only; the other checks still read it. Matching works like `EXCLUDE_FOLDERS`.
+- They become the validator's `--disable-check <check>` and `--check-exclude-folders <check>=<folder>[,<folder>...]` options, which can be repeated. An unknown check name is an error, so a misspelled name fails the build instead of turning nothing off.
+- The validator prints the disabled checks and each check's excluded folders under its header.
+
 ### Generating with Validation Enabled
 
 ```bash

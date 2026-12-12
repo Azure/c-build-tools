@@ -25,11 +25,16 @@ endif()
 # ONLY when called from a top-level repository (not from submodules/dependencies).
 #
 # Usage:
-#   add_repo_validation(<project_name> [EXCLUDE_FOLDERS <folder1> <folder2> ...])
+#   add_repo_validation(<project_name> [EXCLUDE_FOLDERS <folder1> <folder2> ...]
+#                       [DISABLE_CHECKS <check1> <check2> ...]
+#                       [CHECK_EXCLUDE_FOLDERS <check>=<folder> ...])
 #
 # Arguments:
 #   project_name - The name of the project (used to create a unique target name)
 #   EXCLUDE_FOLDERS - Optional list of directories to exclude from validation (default: cmake deps)
+#   DISABLE_CHECKS - Optional list of checks that the repository does not run
+#   CHECK_EXCLUDE_FOLDERS - Optional list of <check>=<folder> items: folders or files that one check
+#                           skips, while the other checks still read them
 #
 # CMake Options:
 #   run_repo_validation - Set to ON to enable the validation target (default is OFF)
@@ -50,7 +55,7 @@ function(add_repo_validation project_name)
     # Parse optional arguments
     set(options "")
     set(oneValueArgs "")
-    set(multiValueArgs EXCLUDE_FOLDERS)
+    set(multiValueArgs EXCLUDE_FOLDERS DISABLE_CHECKS CHECK_EXCLUDE_FOLDERS)
     cmake_parse_arguments(REPO_VAL "${options}" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
     
     # Set default exclude folders if not specified
@@ -86,11 +91,20 @@ function(add_repo_validation project_name)
     # Build the exclude folders argument as comma-separated list
     string(REPLACE ";" "," EXCLUDE_FOLDERS_LIST "${REPO_VAL_EXCLUDE_FOLDERS}")
 
+    # Per-repository check settings
+    set(CHECK_SETTINGS_ARGS "")
+    foreach(check IN LISTS REPO_VAL_DISABLE_CHECKS)
+        list(APPEND CHECK_SETTINGS_ARGS --disable-check "${check}")
+    endforeach()
+    foreach(check_exclude IN LISTS REPO_VAL_CHECK_EXCLUDE_FOLDERS)
+        list(APPEND CHECK_SETTINGS_ARGS --check-exclude-folders "${check_exclude}")
+    endforeach()
+
     # Run the Rust validator if cargo was found during configure
     if(REPO_VALIDATOR_RS_EXE)
         list(APPEND VALIDATION_COMMANDS
             COMMAND ${CMAKE_COMMAND} -E echo "Running repo_validator_rs"
-            COMMAND "${REPO_VALIDATOR_RS_EXE}" --repo-root "${REPO_ROOT}" --exclude-folders "${EXCLUDE_FOLDERS_LIST}" ${FIX_ARG_RS}
+            COMMAND "${REPO_VALIDATOR_RS_EXE}" --repo-root "${REPO_ROOT}" --exclude-folders "${EXCLUDE_FOLDERS_LIST}" ${CHECK_SETTINGS_ARGS} ${FIX_ARG_RS}
         )
         set(VALIDATOR_DEPENDS repo_validator_rs)
     else()
@@ -121,6 +135,12 @@ function(add_repo_validation project_name)
     
     # Add a message to indicate the target was created
     message(STATUS "Added repository validation target: ${project_name}_repo_validation (excluding: ${REPO_VAL_EXCLUDE_FOLDERS})")
+    if(REPO_VAL_DISABLE_CHECKS)
+        message(STATUS "  disabled checks: ${REPO_VAL_DISABLE_CHECKS}")
+    endif()
+    if(REPO_VAL_CHECK_EXCLUDE_FOLDERS)
+        message(STATUS "  check exclude folders: ${REPO_VAL_CHECK_EXCLUDE_FOLDERS}")
+    endif()
 endfunction()
 
 # Include testing framework if tests directory exists and testing is enabled. The tests exercise
