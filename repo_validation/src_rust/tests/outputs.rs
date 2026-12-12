@@ -18,6 +18,7 @@ fn run_all_checks(repo_root: &str, submodule_sha: Option<&str>) -> Vec<Output> {
     let config = ValidatorConfig {
         repo_root: repo_root.to_string(),
         exclude_folders: vec!["deps".to_string(), "cmake".to_string()],
+        check_exclude_folders: Default::default(),
         fix_mode: false,
         submodule_sha: submodule_sha.map(str::to_string),
     };

@@ -545,6 +545,7 @@ mod tests {
         let config = ValidatorConfig {
             repo_root: "repo".to_string(),
             exclude_folders: Vec::new(),
+            check_exclude_folders: Default::default(),
             fix_mode: false,
             submodule_sha: None,
         };

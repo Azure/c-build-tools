@@ -178,7 +178,7 @@ fn process_file(
         if check.file_types() & file_type == 0 {
             return false;
         }
-        true
+        !config.excludes_for(check.name(), relative_path)
     });
 
     if !needed {
@@ -205,6 +205,9 @@ fn process_file(
             continue;
         }
         if check.file_types() & file_type == 0 {
+            continue;
+        }
+        if config.excludes_for(check.name(), relative_path) {
             continue;
         }
         for output in check.check_file(&file_info, config) {

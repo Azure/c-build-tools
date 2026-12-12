@@ -5,7 +5,7 @@ use repo_validator_rs::config::ValidatorConfig;
 use repo_validator_rs::finding::{Output, Severity};
 use repo_validator_rs::report::Report;
 use repo_validator_rs::{checks, file_walker};
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
 use std::process;
 
@@ -41,6 +41,17 @@ fn run_report(config: &ValidatorConfig, checks: &mut [Box<dyn checks::Check>]) -
     Report::new(&names, &findings)
 }
 
+/// Prints the checks that `--disable-check` turns off and the folders that
+/// `--check-exclude-folders` excludes for each check, when there are any.
+fn print_check_settings(config: &ValidatorConfig, disabled_check_names: &[String]) {
+    if !disabled_check_names.is_empty() {
+        println!("Disabled checks: {}", disabled_check_names.join(", "));
+    }
+    for (check, folders) in &config.check_exclude_folders {
+        println!("Excluded folders for {}: {}", check, folders.join(", "));
+    }
+}
+
 fn print_usage(program_name: &str, checks: &[Box<dyn checks::Check>]) {
     println!("Usage: {} --repo-root <path> [options]\n", program_name);
     println!("Options:");
@@ -50,6 +61,10 @@ fn print_usage(program_name: &str, checks: &[Box<dyn checks::Check>]) {
     println!("  --report                   Print each check's number of errors, warnings and files with findings");
     println!("                             (not the findings) and exit 0 even if checks fail; not with --fix");
     println!("  --check <name>             Run only the specified check (can be repeated)");
+    println!("  --disable-check <name>     Do not run the specified check (can be repeated)");
+    println!("  --check-exclude-folders <check>=<list>");
+    println!("                             Comma-separated list of folders or files that the check skips");
+    println!("                             (can be repeated)");
     println!("  --submodule-sha <sha>      Override c-build-tools submodule SHA (for testing)");
     println!("  --list-checks              List all available checks");
     println!("  --help                     Show this help message");
@@ -70,6 +85,8 @@ fn main() {
     let mut fix_mode = false;
     let mut report_mode = false;
     let mut enabled_check_names: Vec<String> = Vec::new();
+    let mut disabled_check_names: Vec<String> = Vec::new();
+    let mut check_exclude_args: Vec<String> = Vec::new();
     let mut list_checks = false;
     let mut submodule_sha: Option<String> = None;
 
@@ -98,6 +115,18 @@ fn main() {
                 if i + 1 < args.len() {
                     i += 1;
                     enabled_check_names.push(args[i].clone());
+                }
+            }
+            "--disable-check" => {
+                if i + 1 < args.len() {
+                    i += 1;
+                    disabled_check_names.push(args[i].clone());
+                }
+            }
+            "--check-exclude-folders" => {
+                if i + 1 < args.len() {
+                    i += 1;
+                    check_exclude_args.push(args[i].clone());
                 }
             }
             "--submodule-sha" | "-SubmoduleSha" => {
@@ -134,6 +163,43 @@ fn main() {
         process::exit(1);
     }
 
+    // A misspelled check name would otherwise turn nothing off
+    let known_checks: Vec<&'static str> = all_checks.iter().map(|check| check.name()).collect();
+    for name in &disabled_check_names {
+        if !known_checks.contains(&name.as_str()) {
+            eprintln!("Error: unknown check '{}' in --disable-check", name);
+            process::exit(1);
+        }
+    }
+    let mut check_exclude_folders: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for arg in &check_exclude_args {
+        let Some((check, folders)) = arg.split_once('=') else {
+            eprintln!(
+                "Error: --check-exclude-folders {} is not <check>=<folders>",
+                arg
+            );
+            process::exit(1);
+        };
+        let check = check.trim();
+        if !known_checks.contains(&check) {
+            eprintln!(
+                "Error: unknown check '{}' in --check-exclude-folders",
+                check
+            );
+            process::exit(1);
+        }
+        check_exclude_folders
+            .entry(check.to_string())
+            .or_default()
+            .extend(
+                folders
+                    .split(',')
+                    .map(str::trim)
+                    .filter(|folder| !folder.is_empty())
+                    .map(str::to_string),
+            );
+    }
+
     let repo_root = match repo_root {
         Some(r) => r,
         None => {
@@ -166,6 +232,7 @@ fn main() {
     let config = ValidatorConfig {
         repo_root,
         exclude_folders,
+        check_exclude_folders,
         fix_mode,
         submodule_sha,
     };
@@ -173,8 +240,9 @@ fn main() {
     // Select active checks
     let mut active_checks: Vec<Box<dyn checks::Check>> = Vec::new();
     for check in all_checks {
-        if enabled_check_names.is_empty()
-            || enabled_check_names.iter().any(|name| name == check.name())
+        if (enabled_check_names.is_empty()
+            || enabled_check_names.iter().any(|name| name == check.name()))
+            && !disabled_check_names.iter().any(|name| name == check.name())
         {
             active_checks.push(check);
         }
@@ -192,6 +260,7 @@ fn main() {
         println!("========================================");
         println!("Repository Root: {}", config.repo_root);
         println!("Excluded folders: {}", config.exclude_folders.join(", "));
+        print_check_settings(&config, &disabled_check_names);
         println!();
         print!("{}", report);
         process::exit(0);
@@ -211,6 +280,7 @@ fn main() {
         print!("{}", folder);
     }
     println!();
+    print_check_settings(&config, &disabled_check_names);
     print!("Active checks: ");
     for (idx, check) in active_checks.iter().enumerate() {
         if idx > 0 {

@@ -23,9 +23,11 @@ use crate::finding::Output;
 ///
 /// The driver calls [`Check::init`] once, then [`Check::check_file`] for every file that
 /// matches [`Check::file_types`] (and lies directly in a `devdoc` directory when
-/// [`Check::requires_devdoc`] is true), then [`Check::finalize`] once. Each call returns the
-/// check's [`Output`]s in the order they are printed; the check passes when none of its outputs
-/// is a finding with [`Severity::Error`](crate::finding::Severity::Error). Checks do not print.
+/// [`Check::requires_devdoc`] is true), except the files that the check's
+/// [`ValidatorConfig::check_exclude_folders`] exclude, then [`Check::finalize`] once. A check that
+/// finds its own files skips those files too. Each call returns the check's [`Output`]s in the
+/// order they are printed; the check passes when none of its outputs is a finding with
+/// [`Severity::Error`](crate::finding::Severity::Error). Checks do not print.
 pub trait Check {
     /// The check's name, used by `--check` to select it and in its findings.
     fn name(&self) -> &'static str;

@@ -3,6 +3,9 @@
 
 //! Validator configuration and the per-file data passed to the checks.
 
+use crate::file_walker::is_path_excluded;
+use std::collections::BTreeMap;
+
 // File type classification bitmask
 /// A C source file (`.c`).
 pub const FILE_TYPE_C: u32 = 0x0001;
@@ -43,8 +46,21 @@ pub struct ValidatorConfig {
     pub repo_root: String,
     /// Folders (relative to the repository root) that are not scanned.
     pub exclude_folders: Vec<String>,
+    /// Folders or files (relative to the repository root) that one check skips, by check name.
+    /// The other checks still read them.
+    pub check_exclude_folders: BTreeMap<String, Vec<String>>,
     /// Whether checks fix the violations they can fix instead of reporting them.
     pub fix_mode: bool,
     /// Optional override for the c-build-tools submodule SHA (used for testing)
     pub submodule_sha: Option<String>,
+}
+
+impl ValidatorConfig {
+    /// Returns whether the check named `check` skips `relative_path`, because the path is one of
+    /// the check's [`ValidatorConfig::check_exclude_folders`] or lies under one of them.
+    pub fn excludes_for(&self, check: &str, relative_path: &str) -> bool {
+        self.check_exclude_folders
+            .get(check)
+            .is_some_and(|folders| is_path_excluded(relative_path, folders))
+    }
 }
