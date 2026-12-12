@@ -58,7 +58,7 @@
         "@types/node": "^12.11.7",
         "@types/vscode": "^1.64.0",
         "eslint": "^8.9.0",
-        "glob": "^7.1.5",
+        "glob": "^14.0.6",
         "mocha": "^11.1.0",
         "typescript": "^3.6.4",
         "@vscode/test-electron": "^2.3.4"
