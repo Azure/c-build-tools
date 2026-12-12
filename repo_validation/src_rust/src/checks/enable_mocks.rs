@@ -3,15 +3,14 @@
 
 use crate::checks::Check;
 use crate::config::*;
+use crate::finding::{slash_path, Finding, Output, Severity};
 use std::fs;
 
-pub struct EnableMocks {
-    violations: i32,
-}
+pub struct EnableMocks;
 
 impl EnableMocks {
     pub fn new() -> Self {
-        Self { violations: 0 }
+        Self
     }
 }
 
@@ -150,7 +149,7 @@ fn split_lines(content: &[u8]) -> Vec<LineData> {
 }
 
 impl Check for EnableMocks {
-    fn name(&self) -> &str {
+    fn name(&self) -> &'static str {
         "enable_mocks"
     }
 
@@ -166,29 +165,36 @@ impl Check for EnableMocks {
         false
     }
 
-    fn init(&mut self, _config: &ValidatorConfig) {
-        self.violations = 0;
+    fn init(&mut self, _config: &ValidatorConfig) -> Vec<Output> {
+        Vec::new()
     }
 
-    fn check_file(&mut self, file: &FileInfo, config: &ValidatorConfig) {
+    fn check_file(&mut self, file: &FileInfo, config: &ValidatorConfig) -> Vec<Output> {
+        let mut outputs = Vec::new();
         let lines = split_lines(&file.content);
         let mut define_count = 0i32;
         let mut undef_count = 0i32;
+        let mut first_line = 0usize;
 
-        for line in &lines {
+        for (idx, line) in lines.iter().enumerate() {
             let trimmed = &line.trimmed;
             if !trimmed.is_empty() && !has_force_comment(trimmed) {
                 if is_define_enable_mocks(trimmed) {
                     define_count += 1;
                 } else if is_undef_enable_mocks(trimmed) {
                     undef_count += 1;
+                } else {
+                    continue;
+                }
+                if first_line == 0 {
+                    first_line = idx + 1;
                 }
             }
         }
 
         let total_violations = define_count + undef_count;
         if total_violations == 0 {
-            return;
+            return outputs;
         }
 
         if config.fix_mode {
@@ -237,28 +243,34 @@ impl Check for EnableMocks {
             }
 
             if fs::write(&file.path, &output).is_ok() {
-                println!(
+                outputs.push(Output::note(format!(
                     "  [FIXED] {} - replaced {} deprecated pattern(s)",
                     file.relative_path, total_violations
-                );
+                )));
             }
         } else {
-            print!(
-                "  [ERROR] {} - {} deprecated ENABLE_MOCKS pattern(s)",
-                file.relative_path, total_violations
-            );
+            let mut message = format!("{} deprecated ENABLE_MOCKS pattern(s)", total_violations);
             if define_count > 0 {
-                print!(" (#define: {})", define_count);
+                message.push_str(&format!(" (#define: {})", define_count));
             }
             if undef_count > 0 {
-                print!(" (#undef: {})", undef_count);
+                message.push_str(&format!(" (#undef: {})", undef_count));
             }
-            println!();
-            self.violations += 1;
+            outputs.push(Output::Finding {
+                text: format!("  [ERROR] {} - {}", file.relative_path, message),
+                finding: Finding {
+                    check: self.name(),
+                    severity: Severity::Error,
+                    path: Some(slash_path(&file.relative_path)),
+                    line: Some(first_line),
+                    message,
+                },
+            });
         }
+        outputs
     }
 
-    fn finalize(&mut self, _config: &ValidatorConfig) -> i32 {
-        self.violations
+    fn finalize(&mut self, _config: &ValidatorConfig) -> Vec<Output> {
+        Vec::new()
     }
 }

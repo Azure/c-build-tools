@@ -3,20 +3,34 @@
 
 use crate::checks::Check;
 use crate::config::*;
+use crate::finding::{slash_path, Finding, Output, Severity};
 use crate::{md, srs};
 
-pub struct SrsFormat {
-    violations: i32,
-}
+pub struct SrsFormat;
 
 impl SrsFormat {
     pub fn new() -> Self {
-        Self { violations: 0 }
+        Self
+    }
+
+    /// Returns the error for the requirement `tag` at line `line` of `file`.
+    fn tag_error(&self, file: &FileInfo, line: usize, tag: &str, problem: &str) -> Output {
+        let message = format!("{} - {}", tag, problem);
+        Output::Finding {
+            text: format!("  [ERROR] {}:{} {}", file.relative_path, line, message),
+            finding: Finding {
+                check: self.name(),
+                severity: Severity::Error,
+                path: Some(slash_path(&file.relative_path)),
+                line: Some(line),
+                message,
+            },
+        }
     }
 }
 
 impl Check for SrsFormat {
-    fn name(&self) -> &str {
+    fn name(&self) -> &'static str {
         "srs_format"
     }
 
@@ -32,14 +46,15 @@ impl Check for SrsFormat {
         true
     }
 
-    fn init(&mut self, _config: &ValidatorConfig) {
-        self.violations = 0;
+    fn init(&mut self, _config: &ValidatorConfig) -> Vec<Output> {
+        Vec::new()
     }
 
-    fn check_file(&mut self, file: &FileInfo, _config: &ValidatorConfig) {
+    fn check_file(&mut self, file: &FileInfo, _config: &ValidatorConfig) -> Vec<Output> {
+        let mut outputs = Vec::new();
         let content = match std::str::from_utf8(&file.content) {
             Ok(s) => s,
-            Err(_) => return,
+            Err(_) => return outputs,
         };
 
         let lines: Vec<&str> = content.lines().collect();
@@ -69,11 +84,12 @@ impl Check for SrsFormat {
             let has_bold_open = line.contains("[**");
 
             if !has_bold_open {
-                println!(
-                    "  [ERROR] {}:{} {} - missing bold opening bracket [**",
-                    file.relative_path, line_num, tag
-                );
-                self.violations += 1;
+                outputs.push(self.tag_error(
+                    file,
+                    line_num,
+                    tag,
+                    "missing bold opening bracket [**",
+                ));
                 continue;
             }
 
@@ -107,36 +123,29 @@ impl Check for SrsFormat {
                     (line_idx + 1..close_idx).all(|i| lines[i].trim().is_empty());
                 let close_has_content = !lines[close_idx].replace("**]**", "").trim().is_empty();
                 if all_intermediate_blank && !close_has_content {
-                    println!(
-                        "  [ERROR] {}:{} {} - gratuitous multi-line tag (closing **]** should be on same line)",
-                        file.relative_path, line_num, tag
-                    );
-                    self.violations += 1;
+                    outputs.push(self.tag_error(
+                        file,
+                        line_num,
+                        tag,
+                        "gratuitous multi-line tag (closing **]** should be on same line)",
+                    ));
                 }
             } else {
                 // No closing found
-                if line.contains("]*/") {
-                    println!(
-                        "  [ERROR] {}:{} {} - C-comment-style closing ]*/ (should be **]**)",
-                        file.relative_path, line_num, tag
-                    );
+                let problem = if line.contains("]*/") {
+                    "C-comment-style closing ]*/ (should be **]**)"
                 } else if line.contains("**]") {
-                    println!(
-                        "  [ERROR] {}:{} {} - missing trailing ** after **]",
-                        file.relative_path, line_num, tag
-                    );
+                    "missing trailing ** after **]"
                 } else {
-                    println!(
-                        "  [ERROR] {}:{} {} - missing closing **]**",
-                        file.relative_path, line_num, tag
-                    );
-                }
-                self.violations += 1;
+                    "missing closing **]**"
+                };
+                outputs.push(self.tag_error(file, line_num, tag, problem));
             }
         }
+        outputs
     }
 
-    fn finalize(&mut self, _config: &ValidatorConfig) -> i32 {
-        self.violations
+    fn finalize(&mut self, _config: &ValidatorConfig) -> Vec<Output> {
+        Vec::new()
     }
 }

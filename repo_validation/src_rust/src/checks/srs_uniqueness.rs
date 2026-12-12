@@ -3,6 +3,7 @@
 
 use crate::checks::Check;
 use crate::config::*;
+use crate::finding::{slash_path, Finding, Output, Severity};
 use crate::srs;
 use crate::text::LineIndex;
 use std::collections::HashMap;
@@ -10,13 +11,13 @@ use std::path::MAIN_SEPARATOR;
 
 struct SrsEntry {
     file_path: String,
+    relative_path: String,
     line_number: usize,
 }
 
 pub struct SrsUniqueness {
     tags: HashMap<String, SrsEntry>,
     total_tags: i32,
-    duplicate_found: bool,
     files_scanned: i32,
 }
 
@@ -25,7 +26,6 @@ impl SrsUniqueness {
         Self {
             tags: HashMap::new(),
             total_tags: 0,
-            duplicate_found: false,
             files_scanned: 0,
         }
     }
@@ -42,7 +42,7 @@ fn extract_filename(path: &str) -> &str {
 }
 
 impl Check for SrsUniqueness {
-    fn name(&self) -> &str {
+    fn name(&self) -> &'static str {
         "srs_uniqueness"
     }
 
@@ -58,19 +58,20 @@ impl Check for SrsUniqueness {
         true
     }
 
-    fn init(&mut self, _config: &ValidatorConfig) {
+    fn init(&mut self, _config: &ValidatorConfig) -> Vec<Output> {
         self.tags.clear();
         self.total_tags = 0;
-        self.duplicate_found = false;
         self.files_scanned = 0;
+        Vec::new()
     }
 
-    fn check_file(&mut self, file: &FileInfo, _config: &ValidatorConfig) {
+    fn check_file(&mut self, file: &FileInfo, _config: &ValidatorConfig) -> Vec<Output> {
+        let mut outputs = Vec::new();
         if file.type_flags & FILE_TYPE_MD == 0 {
-            return;
+            return outputs;
         }
         if file.type_flags & FILE_FLAG_IN_DEVDOC == 0 {
-            return;
+            return outputs;
         }
 
         self.files_scanned += 1;
@@ -128,22 +129,33 @@ impl Check for SrsUniqueness {
                 self.total_tags += 1;
 
                 if let Some(existing) = self.tags.get(&tag) {
-                    self.duplicate_found = true;
-
                     let fname1 = extract_filename(&existing.file_path);
                     let fname2 = extract_filename(&file.path);
 
-                    println!("  [ERROR] Duplicate SRS tag: {}", tag);
-                    println!(
-                        "          First occurrence: {}:{}",
-                        fname1, existing.line_number
-                    );
-                    println!("          Duplicate found in: {}:{}", fname2, line);
+                    outputs.push(Output::Finding {
+                        text: format!(
+                            "  [ERROR] Duplicate SRS tag: {}\n          First occurrence: {}:{}\n          Duplicate found in: {}:{}",
+                            tag, fname1, existing.line_number, fname2, line
+                        ),
+                        finding: Finding {
+                            check: self.name(),
+                            severity: Severity::Error,
+                            path: Some(slash_path(&file.relative_path)),
+                            line: Some(line),
+                            message: format!(
+                                "Duplicate SRS tag: {} (first occurrence: {}:{})",
+                                tag,
+                                slash_path(&existing.relative_path),
+                                existing.line_number
+                            ),
+                        },
+                    });
                 } else {
                     self.tags.insert(
                         tag,
                         SrsEntry {
                             file_path: file.path.clone(),
+                            relative_path: file.relative_path.clone(),
                             line_number: line,
                         },
                     );
@@ -154,17 +166,56 @@ impl Check for SrsUniqueness {
                 p = star + 1;
             }
         }
+        outputs
     }
 
-    fn finalize(&mut self, _config: &ValidatorConfig) -> i32 {
-        println!();
-        println!("  Requirement documents scanned: {}", self.files_scanned);
-        println!("  Total SRS tags found: {}", self.total_tags);
+    fn finalize(&mut self, _config: &ValidatorConfig) -> Vec<Output> {
+        vec![
+            Output::note(""),
+            Output::note(format!(
+                "  Requirement documents scanned: {}",
+                self.files_scanned
+            )),
+            Output::note(format!("  Total SRS tags found: {}", self.total_tags)),
+        ]
+    }
+}
 
-        if self.duplicate_found {
-            1
-        } else {
-            0
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn requirements_doc(name: &str) -> FileInfo {
+        let relative_path = format!("devdoc{}{}", MAIN_SEPARATOR, name);
+        FileInfo {
+            path: format!("repo{}{}", MAIN_SEPARATOR, relative_path),
+            relative_path,
+            type_flags: FILE_TYPE_MD | FILE_FLAG_IN_DEVDOC,
+            content: b"**SRS_M_42_001: [** `f` shall succeed. **]**\n".to_vec(),
         }
+    }
+
+    #[test]
+    fn check_file_names_the_first_occurrence_with_a_slash_path() {
+        // arrange
+        let mut check = SrsUniqueness::new();
+        let config = ValidatorConfig {
+            repo_root: "repo".to_string(),
+            exclude_folders: Vec::new(),
+            fix_mode: false,
+            submodule_sha: None,
+        };
+        check.check_file(&requirements_doc("a_requirements.md"), &config);
+
+        // act
+        let outputs = check.check_file(&requirements_doc("b_requirements.md"), &config);
+
+        // assert
+        let finding = outputs[0].finding().expect("a duplicate tag is a finding");
+        assert_eq!(
+            finding.message,
+            "Duplicate SRS tag: SRS_M_42_001 (first occurrence: devdoc/a_requirements.md:1)"
+        );
+        assert_eq!(finding.path.as_deref(), Some("devdoc/b_requirements.md"));
     }
 }

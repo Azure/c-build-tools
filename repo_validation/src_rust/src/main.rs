@@ -2,8 +2,44 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 use repo_validator_rs::config::ValidatorConfig;
+use repo_validator_rs::finding::{Output, Severity};
+use repo_validator_rs::report::Report;
 use repo_validator_rs::{checks, file_walker};
+use std::collections::HashSet;
+use std::path::Path;
 use std::process;
+
+/// Prints the checks' outputs and remembers which checks reported errors.
+struct Printer {
+    failed_checks: HashSet<&'static str>,
+}
+
+impl Printer {
+    fn print(&mut self, output: Output) {
+        match output {
+            Output::Finding { finding, text } => {
+                if finding.severity == Severity::Error {
+                    self.failed_checks.insert(finding.check);
+                }
+                println!("{}", text);
+            }
+            Output::Note(note) => println!("{}", note),
+        }
+    }
+}
+
+/// Runs `checks` without printing their outputs, and returns the counts of their findings.
+fn run_report(config: &ValidatorConfig, checks: &mut [Box<dyn checks::Check>]) -> Report {
+    let mut findings = Vec::new();
+    file_walker::run_checks(config, checks, &mut |output| {
+        if let Output::Finding { finding, .. } = output {
+            findings.push(finding);
+        }
+    });
+
+    let names: Vec<&'static str> = checks.iter().map(|check| check.name()).collect();
+    Report::new(&names, &findings)
+}
 
 fn print_usage(program_name: &str, checks: &[Box<dyn checks::Check>]) {
     println!("Usage: {} --repo-root <path> [options]\n", program_name);
@@ -11,6 +47,8 @@ fn print_usage(program_name: &str, checks: &[Box<dyn checks::Check>]) {
     println!("  --repo-root <path>        Repository root directory (required)");
     println!("  --exclude-folders <list>   Comma-separated list of folders to exclude");
     println!("  --fix                      Automatically fix validation errors");
+    println!("  --report                   Print each check's number of errors, warnings and files with findings");
+    println!("                             (not the findings) and exit 0 even if checks fail; not with --fix");
     println!("  --check <name>             Run only the specified check (can be repeated)");
     println!("  --submodule-sha <sha>      Override c-build-tools submodule SHA (for testing)");
     println!("  --list-checks              List all available checks");
@@ -30,6 +68,7 @@ fn main() {
     let mut repo_root: Option<String> = None;
     let mut exclude_str = String::new();
     let mut fix_mode = false;
+    let mut report_mode = false;
     let mut enabled_check_names: Vec<String> = Vec::new();
     let mut list_checks = false;
     let mut submodule_sha: Option<String> = None;
@@ -51,6 +90,9 @@ fn main() {
             }
             "--fix" | "-Fix" => {
                 fix_mode = true;
+            }
+            "--report" => {
+                report_mode = true;
             }
             "--check" => {
                 if i + 1 < args.len() {
@@ -87,6 +129,11 @@ fn main() {
         process::exit(0);
     }
 
+    if report_mode && fix_mode {
+        eprintln!("Error: --report cannot be used with --fix");
+        process::exit(1);
+    }
+
     let repo_root = match repo_root {
         Some(r) => r,
         None => {
@@ -98,6 +145,11 @@ fn main() {
 
     // Normalize repo_root: strip trailing separator
     let repo_root = repo_root.trim_end_matches(['/', '\\']).to_string();
+
+    if !Path::new(&repo_root).is_dir() {
+        eprintln!("Error: --repo-root {} is not a directory", repo_root);
+        process::exit(1);
+    }
 
     // Parse exclude folders - always include deps and cmake as defaults
     let mut exclude_folders: Vec<String> = vec!["deps".to_string(), "cmake".to_string()];
@@ -133,6 +185,18 @@ fn main() {
         process::exit(1);
     }
 
+    if report_mode {
+        let report = run_report(&config, &mut active_checks);
+        println!("========================================");
+        println!("Repository Validator Report");
+        println!("========================================");
+        println!("Repository Root: {}", config.repo_root);
+        println!("Excluded folders: {}", config.exclude_folders.join(", "));
+        println!();
+        print!("{}", report);
+        process::exit(0);
+    }
+
     // Print header
     println!("========================================");
     println!("Repository Validator");
@@ -156,37 +220,42 @@ fn main() {
     }
     println!("\n");
 
+    let mut printer = Printer {
+        failed_checks: HashSet::new(),
+    };
+
     // Initialize checks
     for check in active_checks.iter_mut() {
-        check.init(&config);
+        for output in check.init(&config) {
+            printer.print(output);
+        }
     }
 
     // Walk repository and run checks
     println!("Scanning repository...");
-    file_walker::walk_repository(&config, &mut active_checks);
+    file_walker::walk_repository(&config, &mut active_checks, &mut |output| {
+        printer.print(output)
+    });
 
     // Finalize checks
-    let mut total_violations = 0;
+    let mut any_failed = false;
     println!();
     println!("========================================");
     println!("Validation Summary");
     println!("========================================");
 
     for check in active_checks.iter_mut() {
-        let check_result = check.finalize(&config);
-        let status = if check_result == 0 {
-            "PASSED"
-        } else {
-            "FAILED"
-        };
-        println!("  {:<25} [{}]", check.name(), status);
-        if check_result > 0 {
-            total_violations += check_result;
+        for output in check.finalize(&config) {
+            printer.print(output);
         }
+        let failed = printer.failed_checks.contains(check.name());
+        let status = if failed { "FAILED" } else { "PASSED" };
+        println!("  {:<25} [{}]", check.name(), status);
+        any_failed |= failed;
     }
 
     println!();
-    if total_violations > 0 {
+    if any_failed {
         println!("[VALIDATION FAILED]");
         process::exit(1);
     } else {

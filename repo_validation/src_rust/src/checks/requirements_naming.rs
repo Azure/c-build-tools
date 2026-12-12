@@ -3,16 +3,15 @@
 
 use crate::checks::Check;
 use crate::config::*;
+use crate::finding::{slash_path, Finding, Output, Severity};
 use crate::srs;
 use std::path::MAIN_SEPARATOR;
 
-pub struct RequirementsNaming {
-    violations: i32,
-}
+pub struct RequirementsNaming;
 
 impl RequirementsNaming {
     pub fn new() -> Self {
-        Self { violations: 0 }
+        Self
     }
 }
 
@@ -60,7 +59,7 @@ fn content_has_srs_tag(content: &[u8]) -> bool {
 }
 
 impl Check for RequirementsNaming {
-    fn name(&self) -> &str {
+    fn name(&self) -> &'static str {
         "requirements_naming"
     }
 
@@ -76,19 +75,20 @@ impl Check for RequirementsNaming {
         true
     }
 
-    fn init(&mut self, _config: &ValidatorConfig) {
-        self.violations = 0;
+    fn init(&mut self, _config: &ValidatorConfig) -> Vec<Output> {
+        Vec::new()
     }
 
-    fn check_file(&mut self, file: &FileInfo, config: &ValidatorConfig) {
+    fn check_file(&mut self, file: &FileInfo, config: &ValidatorConfig) -> Vec<Output> {
+        let mut outputs = Vec::new();
         if file.type_flags & FILE_TYPE_MD == 0 {
-            return;
+            return outputs;
         }
         if file.type_flags & FILE_FLAG_IN_DEVDOC == 0 {
-            return;
+            return outputs;
         }
         if !content_has_srs_tag(&file.content) {
-            return;
+            return outputs;
         }
 
         // Extract filename
@@ -101,13 +101,13 @@ impl Check for RequirementsNaming {
         };
 
         if srs::has_requirements_doc_name(filename) {
-            return; // Already has correct naming
+            return outputs; // Already has correct naming
         }
 
         if config.fix_mode {
             // Rename: strip .md, append _requirements.md
             if file.path.len() < 3 {
-                return;
+                return outputs;
             }
             let base = &file.path[..file.path.len() - 3];
             let new_path = format!("{}{}", base, srs::REQUIREMENTS_DOC_SUFFIX);
@@ -119,21 +119,39 @@ impl Check for RequirementsNaming {
                 } else {
                     &new_path
                 };
-                println!("  [FIXED] {} -> {}", file.relative_path, new_filename);
+                outputs.push(Output::note(format!(
+                    "  [FIXED] {} -> {}",
+                    file.relative_path, new_filename
+                )));
             } else {
-                println!("  [ERROR] Failed to rename {}", file.relative_path);
-                self.violations += 1;
+                outputs.push(Output::Finding {
+                    text: format!("  [ERROR] Failed to rename {}", file.relative_path),
+                    finding: Finding {
+                        check: self.name(),
+                        severity: Severity::Error,
+                        path: Some(slash_path(&file.relative_path)),
+                        line: None,
+                        message: "Failed to rename".to_string(),
+                    },
+                });
             }
         } else {
-            println!(
-                "  [ERROR] {} - requirement file should be named with '_requirements.md' suffix",
-                file.relative_path
-            );
-            self.violations += 1;
+            let message = "requirement file should be named with '_requirements.md' suffix";
+            outputs.push(Output::Finding {
+                text: format!("  [ERROR] {} - {}", file.relative_path, message),
+                finding: Finding {
+                    check: self.name(),
+                    severity: Severity::Error,
+                    path: Some(slash_path(&file.relative_path)),
+                    line: None,
+                    message: message.to_string(),
+                },
+            });
         }
+        outputs
     }
 
-    fn finalize(&mut self, _config: &ValidatorConfig) -> i32 {
-        self.violations
+    fn finalize(&mut self, _config: &ValidatorConfig) -> Vec<Output> {
+        Vec::new()
     }
 }
