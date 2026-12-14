@@ -9,6 +9,8 @@ use crate::finding::{slash_path, Finding, Output, Severity};
 use std::fs;
 
 const MESSAGE: &str = "table columns are not aligned in plain text";
+const EXTRA_CELLS_MESSAGE: &str = "table row has more cells than the header, and rendered Markdown drops the extra cells; \
+     replace or escape (\\|) a | inside a cell, or give a header cell that spans columns its own empty cells";
 
 pub struct MdTableAlignment;
 
@@ -318,17 +320,28 @@ struct Table<'a> {
     rows: Vec<&'a str>,
 }
 
-/// Whether no row has more cells than the header row. A row with more cells has a literal `|` in a
-/// cell, or the table is drawn with cells that span columns, such as a byte layout whose header
-/// cells span several fields. Neither can be aligned without knowing which pipes are columns.
-fn is_regular(rows: &[&str]) -> bool {
-    let header = cells(rows[0]).len();
-    rows.iter().all(|row| cells(row).len() <= header)
+/// Why a table fails the check.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Problem {
+    /// The columns don't line up. `--fix` aligns them.
+    Misaligned,
+    /// The row at this index in the table has more cells than the header row, so rendered Markdown
+    /// drops its extra cells. A cell holds a literal `|`, or the table is drawn with cells that span
+    /// columns, such as a byte layout whose header cells span several fields. `--fix` can't tell
+    /// which pipes are columns, so a person fixes it.
+    ExtraCells(usize),
 }
 
-/// The tables of a Markdown file that the check reads: runs of lines that start with `|` whose
-/// second line is a delimiter row, outside fenced code blocks, and in which no row has more cells
-/// than the header row (see [`is_regular`]).
+fn problem(table: &Table) -> Option<Problem> {
+    let header = cells(table.rows[0]).len();
+    if let Some(row) = table.rows.iter().position(|row| cells(row).len() > header) {
+        return Some(Problem::ExtraCells(row));
+    }
+    (!is_aligned(&table.rows)).then_some(Problem::Misaligned)
+}
+
+/// The tables of a Markdown file: runs of lines that start with `|` whose second line is a
+/// delimiter row, outside fenced code blocks.
 fn tables<'a>(lines: &[Line<'a>]) -> Vec<Table<'a>> {
     let mut tables = Vec::new();
     let mut fence: Option<(char, usize)> = None;
@@ -356,7 +369,7 @@ fn tables<'a>(lines: &[Line<'a>]) -> Vec<Table<'a>> {
                 index += 1;
             }
             let rows: Vec<&str> = lines[start..index].iter().map(|line| line.text).collect();
-            if rows.len() >= 2 && is_delimiter_row(rows[1]) && is_regular(&rows) {
+            if rows.len() >= 2 && is_delimiter_row(rows[1]) {
                 tables.push(Table { start, rows });
             }
             continue;
@@ -392,52 +405,59 @@ impl Check for MdTableAlignment {
             return Vec::new();
         };
         let lines = split_lines(content);
-        let misaligned: Vec<Table> = tables(&lines)
+        let found: Vec<(Table, Problem)> = tables(&lines)
             .into_iter()
-            .filter(|table| !is_aligned(&table.rows))
+            .filter_map(|table| problem(&table).map(|problem| (table, problem)))
             .collect();
-        if misaligned.is_empty() {
-            return Vec::new();
-        }
 
+        let mut outputs = Vec::new();
         if config.fix_mode {
-            let mut fixed: Vec<String> = lines.iter().map(|line| line.text.to_string()).collect();
-            for table in &misaligned {
-                for (offset, row) in align(&table.rows).into_iter().enumerate() {
-                    fixed[table.start + offset] = row;
+            let misaligned: Vec<&Table> = found
+                .iter()
+                .filter(|(_, problem)| *problem == Problem::Misaligned)
+                .map(|(table, _)| table)
+                .collect();
+            if !misaligned.is_empty() {
+                let mut fixed: Vec<String> =
+                    lines.iter().map(|line| line.text.to_string()).collect();
+                for table in &misaligned {
+                    for (offset, row) in align(&table.rows).into_iter().enumerate() {
+                        fixed[table.start + offset] = row;
+                    }
+                }
+                let mut new_content = String::with_capacity(content.len());
+                for (line, text) in lines.iter().zip(&fixed) {
+                    new_content.push_str(text);
+                    new_content.push_str(line.ending);
+                }
+                if fs::write(&file.path, new_content).is_ok() {
+                    outputs.push(Output::note(format!(
+                        "  [FIXED] {} - aligned {} table(s)",
+                        file.relative_path,
+                        misaligned.len()
+                    )));
                 }
             }
-            let mut new_content = String::with_capacity(content.len());
-            for (line, text) in lines.iter().zip(&fixed) {
-                new_content.push_str(text);
-                new_content.push_str(line.ending);
-            }
-            if fs::write(&file.path, new_content).is_ok() {
-                return vec![Output::note(format!(
-                    "  [FIXED] {} - aligned {} table(s)",
-                    file.relative_path,
-                    misaligned.len()
-                ))];
-            }
-            return Vec::new();
         }
 
-        misaligned
-            .iter()
-            .map(|table| {
-                let line = table.start + 1;
-                Output::Finding {
-                    text: format!("  [ERROR] {}:{} - {}", file.relative_path, line, MESSAGE),
-                    finding: Finding {
-                        check: self.name(),
-                        severity: Severity::Error,
-                        path: Some(slash_path(&file.relative_path)),
-                        line: Some(line),
-                        message: MESSAGE.to_string(),
-                    },
-                }
-            })
-            .collect()
+        for (table, problem) in &found {
+            let (line, message) = match problem {
+                Problem::Misaligned if config.fix_mode => continue,
+                Problem::Misaligned => (table.start + 1, MESSAGE),
+                Problem::ExtraCells(row) => (table.start + row + 1, EXTRA_CELLS_MESSAGE),
+            };
+            outputs.push(Output::Finding {
+                text: format!("  [ERROR] {}:{} - {}", file.relative_path, line, message),
+                finding: Finding {
+                    check: self.name(),
+                    severity: Severity::Error,
+                    path: Some(slash_path(&file.relative_path)),
+                    line: Some(line),
+                    message: message.to_string(),
+                },
+            });
+        }
+        outputs
     }
 
     fn finalize(&mut self, _config: &ValidatorConfig) -> Vec<Output> {
@@ -453,8 +473,10 @@ mod tests {
         let lines = split_lines(content);
         tables(&lines)
             .into_iter()
-            .filter(|table| !is_aligned(&table.rows))
-            .map(|table| table.start + 1)
+            .filter_map(|table| match problem(&table)? {
+                Problem::Misaligned => Some(table.start + 1),
+                Problem::ExtraCells(row) => Some(table.start + row + 1),
+            })
             .collect()
     }
 
@@ -462,6 +484,9 @@ mod tests {
         let lines = split_lines(content);
         let mut fixed: Vec<String> = lines.iter().map(|line| line.text.to_string()).collect();
         for table in tables(&lines) {
+            if problem(&table) != Some(Problem::Misaligned) {
+                continue;
+            }
             for (offset, row) in align(&table.rows).into_iter().enumerate() {
                 fixed[table.start + offset] = row;
             }
@@ -563,7 +588,7 @@ mod tests {
     }
 
     #[test]
-    fn a_table_with_a_literal_pipe_in_a_cell_is_skipped() {
+    fn a_row_with_a_literal_pipe_in_a_cell_is_reported_and_not_aligned() {
         // arrange
         // "1|2" means "1 or 2"; the value row has more cells than the header
         let content = "|              | Type | Correlation ID |\n|--------------|------|----------------|\n| size (bytes) | 1    | 8              |\n| value        | 1|2  | varies         |\n";
@@ -573,12 +598,12 @@ mod tests {
         let fixed = aligned(content);
 
         // assert
-        assert!(findings.is_empty(), "{findings:?}");
+        assert_eq!(findings, [4]);
         assert_eq!(fixed, content);
     }
 
     #[test]
-    fn a_drawn_layout_whose_header_cells_span_columns_is_skipped() {
+    fn a_drawn_layout_whose_header_cells_span_columns_is_reported_and_not_aligned() {
         // arrange
         let content = "| Header          | Payload   |\n|-------|-------|-----|-----|\n| count | sizes | buf | ... |\n";
 
@@ -587,8 +612,38 @@ mod tests {
         let fixed = aligned(content);
 
         // assert
-        assert!(findings.is_empty(), "{findings:?}");
+        assert_eq!(findings, [2]);
         assert_eq!(fixed, content);
+    }
+
+    #[test]
+    fn check_file_in_fix_mode_still_reports_a_row_with_extra_cells() {
+        // arrange
+        let mut check = MdTableAlignment::new();
+        let file = FileInfo {
+            path: "repo/doc/a.md".to_string(),
+            relative_path: "doc/a.md".to_string(),
+            type_flags: FILE_TYPE_MD,
+            content: b"| a | b |\n|---|---|\n| 1|2 | x |\n".to_vec(),
+        };
+
+        // act
+        let outputs = check.check_file(&file, &config(true));
+
+        // assert
+        assert_eq!(
+            outputs,
+            [Output::Finding {
+                finding: Finding {
+                    check: "md_table_alignment",
+                    severity: Severity::Error,
+                    path: Some("doc/a.md".to_string()),
+                    line: Some(3),
+                    message: EXTRA_CELLS_MESSAGE.to_string(),
+                },
+                text: format!("  [ERROR] doc/a.md:3 - {EXTRA_CELLS_MESSAGE}"),
+            }]
+        );
     }
 
     #[test]

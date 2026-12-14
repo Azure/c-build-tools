@@ -24,6 +24,14 @@ add_custom_target(test_validate_md_table_alignment_clean
     DEPENDS repo_validator_rs
 )
 
+# Test 2b: Verify the tool reports rows with more cells than the header, which --fix can't align
+add_custom_target(test_validate_md_table_alignment_extra_cells_detection
+    COMMAND "${REPO_VALIDATOR_RS_EXE}" --repo-root "${CMAKE_CURRENT_SOURCE_DIR}/extra_cells" --check md_table_alignment
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    COMMENT "Testing detection of table rows with more cells than the header"
+    DEPENDS repo_validator_rs
+)
+
 # Test 3: Verify --fix aligns the tables (on a copy of the misaligned files)
 add_custom_target(test_validate_md_table_alignment_fix
     COMMAND ${CMAKE_COMMAND} -E remove_directory "${CMAKE_CURRENT_BINARY_DIR}/temp_fix_test"
@@ -63,4 +71,5 @@ add_custom_target(test_validate_md_table_alignment_failures
 )
 add_dependencies(test_validate_md_table_alignment_failures
     test_validate_md_table_alignment_detection
+    test_validate_md_table_alignment_extra_cells_detection
 )

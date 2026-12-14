@@ -256,9 +256,12 @@ same columns and ends with a pipe, and the delimiter row's dashes fill each cell
 
 **What counts as a table:** consecutive lines that start with `|` (after any indentation) whose second line is a
 delimiter row, outside fenced code blocks. A `|` escaped with a backslash stays inside its cell. Wide characters
-such as emoji and CJK take two columns, as in a terminal. A table with a row that has more cells than its header row
-is skipped: a cell holds a literal `|`, or the table is drawn with cells that span columns (such as a byte layout),
-and neither can be aligned without knowing which pipes are columns.
+such as emoji and CJK take two columns, as in a terminal.
+
+**Rows with more cells than the header:** rendered Markdown drops a row's cells beyond the header's, so such a row is
+an error too. It has a literal `|` in a cell (escape it as `\|` or reword it, such as `1,2` for "1 or 2"), or the
+table is drawn with cells that span columns (give a spanning header cell its own empty cells). `--fix` can't tell
+which pipes are columns, so it leaves these tables alone and still reports them.
 
 **File Types Checked:** `.md`
 
