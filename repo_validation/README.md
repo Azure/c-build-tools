@@ -245,6 +245,26 @@ This validation enforces CRLF line endings on Windows to ensure consistency acro
 - Use "Convert Indentation to Spaces" feature in your editor
 
 
+### Markdown Table Alignment Validation
+
+**Check:** `md_table_alignment`
+
+**Purpose:** Ensures that the columns of every Markdown table line up in plain text: each row has its pipes in the
+same columns and ends with a pipe, and the delimiter row's dashes fill each cell.
+
+**Rationale:** Reviewers read Markdown in plain-text diffs and terminals, where an unaligned table is hard to read.
+
+**What counts as a table:** consecutive lines that start with `|` (after any indentation) whose second line is a
+delimiter row, outside fenced code blocks. A `|` escaped with a backslash stays inside its cell. Wide characters
+such as emoji and CJK take two columns, as in a terminal.
+
+**File Types Checked:** `.md`
+
+**Fix Mode:** With `--fix`, the check pads each cell to its column's width and fills the delimiter row. It keeps each
+table's indentation, its alignment colons and its delimiter style (`|----|` or `| -- |`), adds missing cells and
+closing pipes, and keeps each line's line ending.
+
+
 ### VLD Include Validation
 
 **Script:** `scripts/validate_no_vld_include.ps1`

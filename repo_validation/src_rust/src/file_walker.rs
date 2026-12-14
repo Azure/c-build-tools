@@ -193,7 +193,7 @@ fn process_file(
         Err(_) => return,
     };
 
-    let file_info = FileInfo {
+    let mut file_info = FileInfo {
         path: full_path.to_string(),
         relative_path: relative_path.to_string(),
         type_flags: flags,
@@ -209,6 +209,13 @@ fn process_file(
         }
         for output in check.check_file(&file_info, config) {
             on_output(output);
+        }
+        // In fix mode the check may have rewritten the file; the next check reads what it wrote, so
+        // that it doesn't write back the content from before that fix.
+        if config.fix_mode {
+            if let Ok(content) = fs::read(full_path) {
+                file_info.content = content;
+            }
         }
     }
 }
@@ -242,5 +249,38 @@ mod tests {
             "repo_validation/tests/a.c",
             &["repo_validation\\tests".to_string()]
         ));
+    }
+
+    #[test]
+    fn run_checks_in_fix_mode_passes_each_check_the_file_the_previous_check_fixed() {
+        // arrange
+        // no_tabs replaces the tab, then md_table_alignment aligns the table; it must not write the
+        // tab back
+        let repo_root =
+            std::env::temp_dir().join(format!("repo_validation_fix_chain_{}", std::process::id()));
+        fs::create_dir_all(&repo_root).unwrap();
+        let file = repo_root.join("doc.md");
+        fs::write(&file, "| a\tb | c |\n|---|---|\n| long text | x |\n").unwrap();
+        let config = ValidatorConfig {
+            repo_root: repo_root.to_string_lossy().to_string(),
+            exclude_folders: Vec::new(),
+            fix_mode: true,
+            submodule_sha: None,
+        };
+        let mut checks: Vec<Box<dyn Check>> = crate::checks::all_checks()
+            .into_iter()
+            .filter(|check| check.name() == "no_tabs" || check.name() == "md_table_alignment")
+            .collect();
+
+        // act
+        run_checks(&config, &mut checks, &mut |_| {});
+
+        // assert
+        let fixed = fs::read_to_string(&file).unwrap();
+        fs::remove_dir_all(&repo_root).unwrap();
+        assert_eq!(
+            fixed,
+            "| a    b    | c |\n|-----------|---|\n| long text | x |\n"
+        );
     }
 }
