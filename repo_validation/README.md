@@ -256,7 +256,9 @@ same columns and ends with a pipe, and the delimiter row's dashes fill each cell
 
 **What counts as a table:** consecutive lines that start with `|` (after any indentation) whose second line is a
 delimiter row, outside fenced code blocks. A `|` escaped with a backslash stays inside its cell. Wide characters
-such as emoji and CJK take two columns, as in a terminal.
+such as emoji and CJK take two columns, as in a terminal. A table with a row that has more cells than its header row
+is skipped: a cell holds a literal `|`, or the table is drawn with cells that span columns (such as a byte layout),
+and neither can be aligned without knowing which pipes are columns.
 
 **File Types Checked:** `.md`
 

@@ -318,8 +318,17 @@ struct Table<'a> {
     rows: Vec<&'a str>,
 }
 
-/// The tables of a Markdown file: runs of lines that start with `|` whose second line is a
-/// delimiter row, outside fenced code blocks.
+/// Whether no row has more cells than the header row. A row with more cells has a literal `|` in a
+/// cell, or the table is drawn with cells that span columns, such as a byte layout whose header
+/// cells span several fields. Neither can be aligned without knowing which pipes are columns.
+fn is_regular(rows: &[&str]) -> bool {
+    let header = cells(rows[0]).len();
+    rows.iter().all(|row| cells(row).len() <= header)
+}
+
+/// The tables of a Markdown file that the check reads: runs of lines that start with `|` whose
+/// second line is a delimiter row, outside fenced code blocks, and in which no row has more cells
+/// than the header row (see [`is_regular`]).
 fn tables<'a>(lines: &[Line<'a>]) -> Vec<Table<'a>> {
     let mut tables = Vec::new();
     let mut fence: Option<(char, usize)> = None;
@@ -347,7 +356,7 @@ fn tables<'a>(lines: &[Line<'a>]) -> Vec<Table<'a>> {
                 index += 1;
             }
             let rows: Vec<&str> = lines[start..index].iter().map(|line| line.text).collect();
-            if rows.len() >= 2 && is_delimiter_row(rows[1]) {
+            if rows.len() >= 2 && is_delimiter_row(rows[1]) && is_regular(&rows) {
                 tables.push(Table { start, rows });
             }
             continue;
@@ -551,6 +560,35 @@ mod tests {
 
         // assert
         assert!(findings.is_empty(), "{findings:?}");
+    }
+
+    #[test]
+    fn a_table_with_a_literal_pipe_in_a_cell_is_skipped() {
+        // arrange
+        // "1|2" means "1 or 2"; the value row has more cells than the header
+        let content = "|              | Type | Correlation ID |\n|--------------|------|----------------|\n| size (bytes) | 1    | 8              |\n| value        | 1|2  | varies         |\n";
+
+        // act
+        let findings = findings_in(content);
+        let fixed = aligned(content);
+
+        // assert
+        assert!(findings.is_empty(), "{findings:?}");
+        assert_eq!(fixed, content);
+    }
+
+    #[test]
+    fn a_drawn_layout_whose_header_cells_span_columns_is_skipped() {
+        // arrange
+        let content = "| Header          | Payload   |\n|-------|-------|-----|-----|\n| count | sizes | buf | ... |\n";
+
+        // act
+        let findings = findings_in(content);
+        let fixed = aligned(content);
+
+        // assert
+        assert!(findings.is_empty(), "{findings:?}");
+        assert_eq!(fixed, content);
     }
 
     #[test]

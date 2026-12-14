@@ -61,6 +61,7 @@ add_custom_command(
         "${RUST_SRC_DIR}/src/checks/mod.rs"
         "${RUST_SRC_DIR}/src/checks/no_tabs.rs"
         "${RUST_SRC_DIR}/src/checks/file_endings.rs"
+        "${RUST_SRC_DIR}/src/checks/md_table_alignment.rs"
         "${RUST_SRC_DIR}/src/checks/requirements_naming.rs"
         "${RUST_SRC_DIR}/src/checks/srs_uniqueness.rs"
         "${RUST_SRC_DIR}/src/checks/enable_mocks.rs"
