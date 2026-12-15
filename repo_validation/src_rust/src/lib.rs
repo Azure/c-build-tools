@@ -14,6 +14,7 @@
 
 pub mod checks;
 pub mod config;
+pub mod display_width;
 pub mod file_walker;
 pub mod finding;
 pub mod md;

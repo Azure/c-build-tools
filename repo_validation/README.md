@@ -255,8 +255,10 @@ same columns and ends with a pipe, and the delimiter row's dashes fill each cell
 **Rationale:** Reviewers read Markdown in plain-text diffs and terminals, where an unaligned table is hard to read.
 
 **What counts as a table:** consecutive lines that start with `|` (after any indentation) whose second line is a
-delimiter row, outside fenced code blocks. A `|` escaped with a backslash stays inside its cell. Wide characters
-such as emoji and CJK take two columns, as in a terminal.
+delimiter row, outside fenced code blocks. A `|` escaped with a backslash stays inside its cell. Widths follow the
+Unicode Character Database: East Asian wide and fullwidth characters (CJK, most emoji) take two columns, combining
+marks and format characters take none, and a character followed by U+FE0F (emoji presentation) takes two, as editors
+draw it. `src_rust/tools/generate_display_width_tables.ps1` regenerates the tables for a new Unicode version.
 
 **Rows with more cells than the header:** rendered Markdown drops a row's cells beyond the header's, so such a row is
 an error too. It has a literal `|` in a cell (escape it as `\|` or reword it, such as `1,2` for "1 or 2"), or the

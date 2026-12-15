@@ -5,6 +5,7 @@
 
 use crate::checks::Check;
 use crate::config::*;
+use crate::display_width::{char_width_before, text_width};
 use crate::finding::{slash_path, Finding, Output, Severity};
 use std::fs;
 
@@ -62,100 +63,19 @@ fn is_table_row(line: &str) -> bool {
     line.trim_start().starts_with('|')
 }
 
-/// The number of columns `c` takes in a terminal or editor, as `wcwidth` counts them: 0 for
-/// combining marks and other zero-width characters, 2 for wide East Asian characters and emoji,
-/// and 1 for the rest.
-fn char_width(c: char) -> usize {
-    let code = u32::from(c);
-    const ZERO: &[(u32, u32)] = &[
-        (0x0300, 0x036F),
-        (0x200B, 0x200F),
-        (0x20D0, 0x20FF),
-        (0xFE00, 0xFE0F),
-        (0xFE20, 0xFE2F),
-    ];
-    const WIDE: &[(u32, u32)] = &[
-        (0x1100, 0x115F),
-        (0x231A, 0x231B),
-        (0x23E9, 0x23EC),
-        (0x23F0, 0x23F0),
-        (0x23F3, 0x23F3),
-        (0x25FD, 0x25FE),
-        (0x2614, 0x2615),
-        (0x2648, 0x2653),
-        (0x267F, 0x267F),
-        (0x2693, 0x2693),
-        (0x26A1, 0x26A1),
-        (0x26AA, 0x26AB),
-        (0x26BD, 0x26BE),
-        (0x26C4, 0x26C5),
-        (0x26CE, 0x26CE),
-        (0x26D4, 0x26D4),
-        (0x26EA, 0x26EA),
-        (0x26F2, 0x26F3),
-        (0x26F5, 0x26F5),
-        (0x26FA, 0x26FA),
-        (0x26FD, 0x26FD),
-        (0x2705, 0x2705),
-        (0x270A, 0x270B),
-        (0x2728, 0x2728),
-        (0x274C, 0x274C),
-        (0x274E, 0x274E),
-        (0x2753, 0x2755),
-        (0x2757, 0x2757),
-        (0x2795, 0x2797),
-        (0x27B0, 0x27B0),
-        (0x27BF, 0x27BF),
-        (0x2B1B, 0x2B1C),
-        (0x2B50, 0x2B50),
-        (0x2B55, 0x2B55),
-        (0x2E80, 0x303E),
-        (0x3041, 0x33FF),
-        (0x3400, 0x4DBF),
-        (0x4E00, 0x9FFF),
-        (0xA000, 0xA4CF),
-        (0xAC00, 0xD7A3),
-        (0xF900, 0xFAFF),
-        (0xFE30, 0xFE4F),
-        (0xFF00, 0xFF60),
-        (0xFFE0, 0xFFE6),
-        (0x1F300, 0x1F64F),
-        (0x1F680, 0x1F6FF),
-        (0x1F900, 0x1F9FF),
-        (0x1FA70, 0x1FAFF),
-        (0x20000, 0x3FFFD),
-    ];
-    let within = |ranges: &[(u32, u32)]| {
-        ranges
-            .iter()
-            .any(|&(low, high)| (low..=high).contains(&code))
-    };
-    if within(ZERO) {
-        0
-    } else if within(WIDE) {
-        2
-    } else {
-        1
-    }
-}
-
-/// The number of columns `text` takes (see [`char_width`]).
-fn text_width(text: &str) -> usize {
-    text.chars().map(char_width).sum()
-}
-
 /// The pipes that separate cells: every `|` not escaped by an odd number of backslashes. Returns
-/// each pipe's char offset and the column it is displayed in.
+/// each pipe's char offset and the column it is displayed in (see [`crate::display_width`]).
 fn pipes(line: &str) -> Vec<(usize, usize)> {
     let mut pipes = Vec::new();
     let mut backslashes = 0usize;
     let mut column = 0usize;
-    for (offset, c) in line.chars().enumerate() {
+    let mut chars = line.chars().enumerate().peekable();
+    while let Some((offset, c)) = chars.next() {
         if c == '|' && backslashes.is_multiple_of(2) {
             pipes.push((offset, column));
         }
         backslashes = if c == '\\' { backslashes + 1 } else { 0 };
-        column += char_width(c);
+        column += char_width_before(c, chars.peek().map(|&(_, next)| next));
     }
     pipes
 }
@@ -726,6 +646,19 @@ mod tests {
 
         // assert
         assert_eq!(findings, [1]);
+    }
+
+    #[test]
+    fn an_emoji_with_variation_selector_16_counts_as_two_columns() {
+        // arrange
+        // the hammer and wrench takes one column alone and two with variation selector-16
+        let content = "| Tool | x |\n|------|---|\n| \u{1F6E0}\u{FE0F}   | y |\n";
+
+        // act
+        let findings = findings_in(content);
+
+        // assert
+        assert!(findings.is_empty(), "{findings:?}");
     }
 
     #[test]

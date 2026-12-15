@@ -52,6 +52,8 @@ add_custom_command(
         "${RUST_SRC_DIR}/src/main.rs"
         "${RUST_SRC_DIR}/src/lib.rs"
         "${RUST_SRC_DIR}/src/config.rs"
+    "${RUST_SRC_DIR}/src/display_width.rs"
+    "${RUST_SRC_DIR}/src/display_width/tables.rs"
         "${RUST_SRC_DIR}/src/file_walker.rs"
         "${RUST_SRC_DIR}/src/finding.rs"
         "${RUST_SRC_DIR}/src/md.rs"
