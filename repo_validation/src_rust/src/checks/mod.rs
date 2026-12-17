@@ -7,6 +7,7 @@ mod aaa_comments;
 mod c_build_tools_ref;
 mod enable_mocks;
 mod file_endings;
+mod md_table_alignment;
 mod no_backticks_in_srs;
 mod no_tabs;
 mod no_vld_include;
@@ -49,6 +50,7 @@ pub fn all_checks() -> Vec<Box<dyn Check>> {
     vec![
         Box::new(no_tabs::NoTabs::new()),
         Box::new(file_endings::FileEndings::new()),
+        Box::new(md_table_alignment::MdTableAlignment::new()),
         Box::new(requirements_naming::RequirementsNaming::new()),
         Box::new(srs_uniqueness::SrsUniqueness::new()),
         Box::new(enable_mocks::EnableMocks::new()),

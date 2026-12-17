@@ -245,6 +245,33 @@ This validation enforces CRLF line endings on Windows to ensure consistency acro
 - Use "Convert Indentation to Spaces" feature in your editor
 
 
+### Markdown Table Alignment Validation
+
+**Check:** `md_table_alignment`
+
+**Purpose:** Ensures that the columns of every Markdown table line up in plain text: each row has its pipes in the
+same columns and ends with a pipe, and the delimiter row's dashes fill each cell.
+
+**Rationale:** Reviewers read Markdown in plain-text diffs and terminals, where an unaligned table is hard to read.
+
+**What counts as a table:** consecutive lines that start with `|` (after any indentation) whose second line is a
+delimiter row, outside fenced code blocks. A `|` escaped with a backslash stays inside its cell. Widths follow the
+Unicode Character Database: East Asian wide and fullwidth characters (CJK, most emoji) take two columns, combining
+marks and format characters take none, and a character followed by U+FE0F (emoji presentation) takes two, as editors
+draw it. `src_rust/tools/generate_display_width_tables.ps1` regenerates the tables for a new Unicode version.
+
+**Rows with more cells than the header:** rendered Markdown drops a row's cells beyond the header's, so such a row is
+an error too. It has a literal `|` in a cell (escape it as `\|` or reword it, such as `1,2` for "1 or 2"), or the
+table is drawn with cells that span columns (give a spanning header cell its own empty cells). `--fix` can't tell
+which pipes are columns, so it leaves these tables alone and still reports them.
+
+**File Types Checked:** `.md`
+
+**Fix Mode:** With `--fix`, the check pads each cell to its column's width and fills the delimiter row. It keeps each
+table's indentation, its alignment colons and its delimiter style (`|----|` or `| -- |`), adds missing cells and
+closing pipes, and keeps each line's line ending.
+
+
 ### VLD Include Validation
 
 **Script:** `scripts/validate_no_vld_include.ps1`

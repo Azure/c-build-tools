@@ -30,13 +30,13 @@ All wrappers require the `discover_native_tools.yml` template to be called first
 
 ## Available Wrappers
 
-| Wrapper | Original Task | Description |
-|---------|---------------|-------------|
-| `cmake.yml` | `CMake@1` | CMake project generation |
-| `msbuild.yml` | `MSBuild@1` | MSBuild compilation |
-| `vsbuild.yml` | `VSBuild@1` | Visual Studio build |
-| `vstest.yml` | `VSTest@2`/`VSTest@3` | Test execution |
-| `ctest.yml` | `CmdLine@2` (ctest) | CTest execution |
+| Wrapper       | Original Task         | Description              |
+|---------------|-----------------------|--------------------------|
+| `cmake.yml`   | `CMake@1`             | CMake project generation |
+| `msbuild.yml` | `MSBuild@1`           | MSBuild compilation      |
+| `vsbuild.yml` | `VSBuild@1`           | Visual Studio build      |
+| `vstest.yml`  | `VSTest@2`/`VSTest@3` | Test execution           |
+| `ctest.yml`   | `CmdLine@2` (ctest)   | CTest execution          |
 
 ## Usage
 

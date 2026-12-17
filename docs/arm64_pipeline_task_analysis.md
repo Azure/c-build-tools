@@ -7,30 +7,30 @@ This document analyzes Azure DevOps pipeline tasks and their usage patterns, wit
 ## Common Pipeline Patterns
 
 ### Main Pipeline Files
-| File | Purpose |
-|------|---------|
-| `build/devops_gated.yml` | Main gated PR pipeline orchestration |
-| `build/devops_gated_ll.yml` | Low-level gated pipeline with allocator variants |
-| `build/devops_gated_passthrough.yml` | Passthrough allocator variant |
-| `build/devops_gated_jemalloc.yml` | Jemalloc allocator variant |
-| `build/devops_gated_docs.yml` | Documentation build pipeline |
-| `build/onebranch_gated.yml` | OneBranch PR pipeline |
-| `build/onebranch_daily.yml` | OneBranch daily official build |
+| File                                 | Purpose                                          |
+|--------------------------------------|--------------------------------------------------|
+| `build/devops_gated.yml`             | Main gated PR pipeline orchestration             |
+| `build/devops_gated_ll.yml`          | Low-level gated pipeline with allocator variants |
+| `build/devops_gated_passthrough.yml` | Passthrough allocator variant                    |
+| `build/devops_gated_jemalloc.yml`    | Jemalloc allocator variant                       |
+| `build/devops_gated_docs.yml`        | Documentation build pipeline                     |
+| `build/onebranch_gated.yml`          | OneBranch PR pipeline                            |
+| `build/onebranch_daily.yml`          | OneBranch daily official build                   |
 
 ### Gated Job Templates
-| File | Purpose |
-|------|---------|
-| `build/gated_jobs/build.yml` | Main build job for binaries |
-| `build/gated_jobs/run_unit_tests.yml` | Unit test execution |
-| `build/gated_jobs/run_int_tests.yml` | Integration tests |
-| `build/gated_jobs/run_perf_tests.yml` | Performance tests |
-| `build/gated_jobs/run_dot_net_tests.yml` | .NET test execution |
+| File                                     | Purpose                     |
+|------------------------------------------|-----------------------------|
+| `build/gated_jobs/build.yml`             | Main build job for binaries |
+| `build/gated_jobs/run_unit_tests.yml`    | Unit test execution         |
+| `build/gated_jobs/run_int_tests.yml`     | Integration tests           |
+| `build/gated_jobs/run_perf_tests.yml`    | Performance tests           |
+| `build/gated_jobs/run_dot_net_tests.yml` | .NET test execution         |
 
 ### Shared Templates
-| File | Purpose |
-|------|---------|
-| `build/templates/setup_job.yml` | Common job setup (VS vars, git clean, etc.) |
-| `build/templates/build_native_solution.yml` | Native build steps |
+| File                                        | Purpose                                     |
+|---------------------------------------------|---------------------------------------------|
+| `build/templates/setup_job.yml`             | Common job setup (VS vars, git clean, etc.) |
+| `build/templates/build_native_solution.yml` | Native build steps                          |
 
 ---
 
@@ -384,14 +384,14 @@ Update CMake invocations:
 
 ### Tasks Requiring ARM64 Native Tools
 
-| Task | ARM64 Requirement |
-|------|-------------------|
-| `CmdLine@2` (cmake.exe) | ARM64 CMake binary |
-| `CmdLine@2` (ctest.exe) | ARM64 CTest binary |
-| `VSBuild@1` | ARM64 MSBuild and platform support |
-| `MSBuild@1` | ARM64 MSBuild path |
-| `VSTest@2` | ARM64 VSTest adapter |
-| `BatchScript@1` (vcvarsall.bat) | ARM64 VS developer command prompt |
+| Task                            | ARM64 Requirement                  |
+|---------------------------------|------------------------------------|
+| `CmdLine@2` (cmake.exe)         | ARM64 CMake binary                 |
+| `CmdLine@2` (ctest.exe)         | ARM64 CTest binary                 |
+| `VSBuild@1`                     | ARM64 MSBuild and platform support |
+| `MSBuild@1`                     | ARM64 MSBuild path                 |
+| `VSTest@2`                      | ARM64 VSTest adapter               |
+| `BatchScript@1` (vcvarsall.bat) | ARM64 VS developer command prompt  |
 
 ---
 
