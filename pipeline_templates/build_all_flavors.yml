@@ -61,7 +61,7 @@ parameters:
     default: true
   - name: pool_name_x64
     type: string
-    default: "Gate-Win-x64-v99-build"
+    default: "Gate-Win-x64-v100-build"
   - name: pool_name_arm64
     type: string
     default: "Gate-Win-ARM64-v99-build"
@@ -69,7 +69,7 @@ parameters:
   # (see build_and_run_tests.yml).
   - name: pool_name_x64_test
     type: string
-    default: "Gate-Win-x64-v99-test"
+    default: "Gate-Win-x64-v100-test"
   - name: pool_name_arm64_test
     type: string
     default: "Gate-Win-ARM64-v99-test"

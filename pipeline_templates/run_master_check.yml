@@ -11,7 +11,7 @@ parameters:
     type: string
   - name: pool_name
     type: string
-    default: "Gate-Win-x64-v99-test"
+    default: "Gate-Win-x64-v100-test"
 
 jobs:
 - job: run_master_check

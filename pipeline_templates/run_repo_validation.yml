@@ -19,7 +19,7 @@ parameters:
 
   - name: pool_name
     type: string
-    default: "Gate-Win-x64-v99-build"
+    default: "Gate-Win-x64-v100-build"
 
   - name: setup_nuget
     type: boolean
