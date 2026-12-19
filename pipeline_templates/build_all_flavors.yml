@@ -78,6 +78,12 @@ parameters:
     type: boolean
     default: false
 
+  # CTest tests that each run in their own job per flavor, in parallel with the flavor's other tests, which leave them
+  # out (see build_and_run_tests.yml). Use it for long int tests, such as timed chaos tests.
+  - name: tests_for_run_int_tests_one_suite
+    type: object
+    default: []
+
   # MAX_STAGE for the ARM64 test leg only. x64 always runs ALL; ARM64 test depth
   # is being migrated repo-by-repo, so only the ARM64 leg is caller-settable.
   # Default UNIT_TESTS preserves the historical policy (ARM64 runs unit tests
@@ -175,6 +181,7 @@ jobs:
                 hang_watchdog_name_pattern: ${{ parameters.hang_watchdog_name_pattern }}
                 hang_dump_threshold_sec: ${{ parameters.hang_dump_threshold_sec }}
                 run_tests_on_build_agent: ${{ parameters.run_tests_on_build_agent }}
+                tests_for_run_int_tests_one_suite: ${{ parameters.tests_for_run_int_tests_one_suite }}
                 # Per-architecture pool selection AND effective MAX_STAGE.
                 # ARM64 -> arm64_max_stage (default UNIT_TESTS; caller-settable so
                 # repos migrate ARM64 test depth one at a time). x64 -> ALL (run

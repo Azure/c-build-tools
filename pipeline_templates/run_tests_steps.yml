@@ -1,6 +1,7 @@
 # Steps that run the tests of one configuration from an existing build output in $(Build.BinariesDirectory):
 # VSTest and CTest, or only AppVerifier CTest when APP_VERIFIER is ON.
-# Used by build_and_run_tests.yml, either in the job that built the binaries or in the separate test job.
+# Used by build_and_run_tests.yml, either in the job that built the binaries or in the separate test job, and by
+# run_int_test_one_suite.yml to run a single CTest test (ctest_single_test).
 
 parameters:
   - name: BUILD_SUFFIX
@@ -46,6 +47,16 @@ parameters:
   - name: run_vstest
     type: boolean
     default: true
+  # '|'-separated names of CTest tests that run in their own jobs (tests_for_run_int_tests_one_suite of
+  # build_and_run_tests.yml). The CTest step leaves them out when it runs the int tests (MAX_STAGE INT_TESTS or ALL).
+  - name: ctest_exclude_tests
+    type: string
+    default: ''
+  # When set, the CTest step runs only the CTest test of this name, whatever MAX_STAGE is, and fails if there is no
+  # such test. build_and_run_tests.yml sets it in the jobs that run one test of tests_for_run_int_tests_one_suite.
+  - name: ctest_single_test
+    type: string
+    default: ''
 
 steps:
 # When APP_VERIFIER is OFF, run normal tests (VSTest, CTest)
@@ -100,8 +111,19 @@ steps:
   # When disabled, use the original tasks/ctest.yml template.
   - ${{ if eq(parameters.run_test_suite_without_ctest, '') }}:
     - ${{ if parameters.enable_hang_watchdog }}:
-      # Watchdog-wrapped CTest: builds ctest arguments per MAX_STAGE filter
-      - ${{ if eq(parameters.MAX_STAGE, 'UNIT_TESTS') }}:
+      # Watchdog-wrapped CTest: runs only ctest_single_test when it is set, otherwise builds ctest arguments per
+      # MAX_STAGE filter, leaving out ctest_exclude_tests when the int tests run.
+      - ${{ if ne(parameters.ctest_single_test, '') }}:
+        - template: run_with_hang_watchdog.yml
+          parameters:
+            repo_root: ${{ parameters.repo_root_override }}
+            display_name: 'CTest ${{ parameters.ctest_single_test }} (${{ parameters.ARCH_TYPE }}) [watchdog]'
+            executable: '$(ctestPath)'
+            working_directory: '$(Build.BinariesDirectory)/c'
+            name_pattern: '${{ parameters.hang_watchdog_name_pattern }}'
+            dump_threshold_sec: ${{ parameters.hang_dump_threshold_sec }}
+            arguments: '-C ${{ parameters.build_configuration }} --output-on-failure --interactive-debug-mode 1 --no-tests=error --output-junit ctest_results_${{ parameters.build_configuration }}${{ parameters.BUILD_SUFFIX }}.xml -R "^${{ parameters.ctest_single_test }}$"'
+      - ${{ elseif eq(parameters.MAX_STAGE, 'UNIT_TESTS') }}:
         - template: run_with_hang_watchdog.yml
           parameters:
             repo_root: ${{ parameters.repo_root_override }}
@@ -111,7 +133,7 @@ steps:
             name_pattern: '${{ parameters.hang_watchdog_name_pattern }}'
             dump_threshold_sec: ${{ parameters.hang_dump_threshold_sec }}
             arguments: '-C ${{ parameters.build_configuration }} --output-on-failure --interactive-debug-mode 1 --output-junit ctest_results_${{ parameters.build_configuration }}${{ parameters.BUILD_SUFFIX }}.xml -E "_int($|_)|_perf($|_)|_e2e($|_)"'
-      - ${{ if eq(parameters.MAX_STAGE, 'INT_TESTS') }}:
+      - ${{ elseif eq(parameters.MAX_STAGE, 'INT_TESTS') }}:
         - template: run_with_hang_watchdog.yml
           parameters:
             repo_root: ${{ parameters.repo_root_override }}
@@ -120,8 +142,11 @@ steps:
             working_directory: '$(Build.BinariesDirectory)/c'
             name_pattern: '${{ parameters.hang_watchdog_name_pattern }}'
             dump_threshold_sec: ${{ parameters.hang_dump_threshold_sec }}
-            arguments: '-C ${{ parameters.build_configuration }} --output-on-failure --interactive-debug-mode 1 --output-junit ctest_results_${{ parameters.build_configuration }}${{ parameters.BUILD_SUFFIX }}.xml -E "_perf($|_)|_e2e($|_)"'
-      - ${{ if eq(parameters.MAX_STAGE, 'ALL') }}:
+            ${{ if eq(parameters.ctest_exclude_tests, '') }}:
+              arguments: '-C ${{ parameters.build_configuration }} --output-on-failure --interactive-debug-mode 1 --output-junit ctest_results_${{ parameters.build_configuration }}${{ parameters.BUILD_SUFFIX }}.xml -E "_perf($|_)|_e2e($|_)"'
+            ${{ else }}:
+              arguments: '-C ${{ parameters.build_configuration }} --output-on-failure --interactive-debug-mode 1 --output-junit ctest_results_${{ parameters.build_configuration }}${{ parameters.BUILD_SUFFIX }}.xml -E "_perf($|_)|_e2e($|_)|^(${{ parameters.ctest_exclude_tests }})$"'
+      - ${{ elseif eq(parameters.MAX_STAGE, 'ALL') }}:
         - template: run_with_hang_watchdog.yml
           parameters:
             repo_root: ${{ parameters.repo_root_override }}
@@ -130,7 +155,10 @@ steps:
             working_directory: '$(Build.BinariesDirectory)/c'
             name_pattern: '${{ parameters.hang_watchdog_name_pattern }}'
             dump_threshold_sec: ${{ parameters.hang_dump_threshold_sec }}
-            arguments: '-C ${{ parameters.build_configuration }} --output-on-failure --interactive-debug-mode 1 --no-tests=error --output-junit ctest_results_${{ parameters.build_configuration }}${{ parameters.BUILD_SUFFIX }}.xml'
+            ${{ if eq(parameters.ctest_exclude_tests, '') }}:
+              arguments: '-C ${{ parameters.build_configuration }} --output-on-failure --interactive-debug-mode 1 --no-tests=error --output-junit ctest_results_${{ parameters.build_configuration }}${{ parameters.BUILD_SUFFIX }}.xml'
+            ${{ else }}:
+              arguments: '-C ${{ parameters.build_configuration }} --output-on-failure --interactive-debug-mode 1 --no-tests=error --output-junit ctest_results_${{ parameters.build_configuration }}${{ parameters.BUILD_SUFFIX }}.xml -E "^(${{ parameters.ctest_exclude_tests }})$"'
 
     - ${{ if not(parameters.enable_hang_watchdog) }}:
       - template: tasks/ctest.yml
@@ -139,12 +167,19 @@ steps:
           workingDirectory: '$(Build.BinariesDirectory)/c'
           configuration: '${{ parameters.build_configuration }}'
           outputJunit: 'ctest_results_${{ parameters.build_configuration }}${{ parameters.BUILD_SUFFIX }}.xml'
-          ${{ if eq(parameters.MAX_STAGE, 'UNIT_TESTS') }}:
+          ${{ if ne(parameters.ctest_single_test, '') }}:
+            includeTests: '^${{ parameters.ctest_single_test }}$'
+          ${{ elseif eq(parameters.MAX_STAGE, 'UNIT_TESTS') }}:
             excludeTests: '_int($|_)|_perf($|_)|_e2e($|_)'
             noTestsError: false
-          ${{ if eq(parameters.MAX_STAGE, 'INT_TESTS') }}:
-            excludeTests: '_perf($|_)|_e2e($|_)'
+          ${{ elseif eq(parameters.MAX_STAGE, 'INT_TESTS') }}:
+            ${{ if eq(parameters.ctest_exclude_tests, '') }}:
+              excludeTests: '_perf($|_)|_e2e($|_)'
+            ${{ else }}:
+              excludeTests: '_perf($|_)|_e2e($|_)|^(${{ parameters.ctest_exclude_tests }})$'
             noTestsError: false
+          ${{ elseif ne(parameters.ctest_exclude_tests, '') }}:
+            excludeTests: '^(${{ parameters.ctest_exclude_tests }})$'
 
   - ${{ if eq(parameters.run_test_suite_without_ctest, '') }}:
     - task: PublishTestResults@2
