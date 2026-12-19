@@ -4,6 +4,8 @@
 #   them as the test_inputs_<BUILD_SUFFIX> artifact (publish_test_inputs.yml)
 # - run_tests_<BUILD_SUFFIX> on test_pool_name: downloads the binaries (download_test_inputs.yml) and runs
 #   the tests (run_tests_steps.yml)
+# Each test of tests_for_run_int_tests_one_suite runs in its own job instead, run_test_<test>_<BUILD_SUFFIX>
+# on test_pool_name (run_int_test_one_suite.yml), in parallel with run_tests_<BUILD_SUFFIX>.
 # With MAX_STAGE BUILD only the first job runs. With run_tests_on_build_agent the tests run in the first
 # job, after the build, for repos whose tests need the CMake build tree itself (e.g. `cmake --build`).
 # When APP_VERIFIER is ON, only AppVerifier CTest is run (VSTest and regular CTest are skipped).
@@ -111,6 +113,16 @@ parameters:
   - name: run_tests_on_build_agent
     type: boolean
     default: false
+
+  # CTest tests that each run in their own job, run_test_<test>_<BUILD_SUFFIX> (run_int_test_one_suite.yml) on
+  # test_pool_name, in parallel with run_tests_<BUILD_SUFFIX>, which leaves them out. Use it for long tests, so they do
+  # not run one after the other with the rest. The names must be exact CTest test names, made of letters, digits and
+  # '_' (they are part of job ids). It applies when the int tests run in run_tests_<BUILD_SUFFIX>: MAX_STAGE INT_TESTS
+  # or ALL, APP_VERIFIER OFF, no run_test_suite_without_ctest and run_tests_on_build_agent false. Otherwise these tests
+  # run with the others.
+  - name: tests_for_run_int_tests_one_suite
+    type: object
+    default: []
 
 jobs:
 - job: build_and_run_tests_${{ parameters.BUILD_SUFFIX }}
@@ -238,6 +250,8 @@ jobs:
         hang_watchdog_name_pattern: ${{ parameters.hang_watchdog_name_pattern }}
         hang_dump_threshold_sec: ${{ parameters.hang_dump_threshold_sec }}
         run_vstest: ${{ parameters.run_vstest }}
+        # Only applied when this job runs the int tests with CTest, which is when the jobs below exist.
+        ctest_exclude_tests: ${{ join('|', parameters.tests_for_run_int_tests_one_suite) }}
 
     - template : build_teardown_steps.yml
       parameters:
@@ -245,3 +259,22 @@ jobs:
         ARCH_TYPE: ${{ parameters.ARCH_TYPE }}
         build_configuration: ${{ parameters.build_configuration }}
         artifact_name_suffix: ${{ parameters.BUILD_SUFFIX }}_tests
+
+  - ${{ if and(or(eq(parameters.MAX_STAGE, 'INT_TESTS'), eq(parameters.MAX_STAGE, 'ALL')), eq(parameters.APP_VERIFIER, 'OFF'), eq(parameters.run_test_suite_without_ctest, '')) }}:
+    - ${{ each test_suite in parameters.tests_for_run_int_tests_one_suite }}:
+      - template: run_int_test_one_suite.yml
+        parameters:
+          test_suite: ${{ test_suite }}
+          BUILD_SUFFIX: ${{ parameters.BUILD_SUFFIX }}
+          GBALLOC_LL_TYPE: ${{ parameters.GBALLOC_LL_TYPE }}
+          FSANITIZE_TYPE: ${{ parameters.FSANITIZE_TYPE }}
+          build_configuration: ${{ parameters.build_configuration }}
+          ARCH_TYPE: ${{ parameters.ARCH_TYPE }}
+          repo_root_override: ${{ parameters.repo_root_override }}
+          binary_name_suffix: ${{ parameters.binary_name_suffix }}
+          MAX_STAGE: ${{ parameters.MAX_STAGE }}
+          enable_hang_watchdog: ${{ parameters.enable_hang_watchdog }}
+          hang_watchdog_name_pattern: ${{ parameters.hang_watchdog_name_pattern }}
+          hang_dump_threshold_sec: ${{ parameters.hang_dump_threshold_sec }}
+          job_label: ${{ parameters.job_label }}
+          pool_name: ${{ coalesce(parameters.test_pool_name, parameters.pool_name) }}

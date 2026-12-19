@@ -1,0 +1,101 @@
+# This is the job template for running one CTest test of a configuration in its own job, so a long test does not
+# serialize with the other tests of run_tests_<BUILD_SUFFIX>.
+# build_and_run_tests.yml emits one for each test of tests_for_run_int_tests_one_suite. Like run_tests_<BUILD_SUFFIX>,
+# the job downloads the binaries the build job published (download_test_inputs.yml) and runs the test under the hang
+# watchdog (run_tests_steps.yml with ctest_single_test), without VSTest.
+parameters:
+  - name: test_suite
+    type: string
+  - name: BUILD_SUFFIX
+    type: string
+  - name: GBALLOC_LL_TYPE
+    type: string
+  - name: FSANITIZE_TYPE
+    type: string
+  - name: build_configuration
+    default: "Debug"
+  - name: ARCH_TYPE
+    default: "x64"
+  - name: repo_root_override
+    default: $(Build.SourcesDirectory)/deps/c-build-tools
+  - name: binary_name_suffix
+    default: ".exe"
+  - name: MAX_STAGE
+    type: string
+    default: "ALL"
+    values:
+      - "INT_TESTS"
+      - "ALL"
+  - name: enable_hang_watchdog
+    type: boolean
+    default: true
+  - name: hang_watchdog_name_pattern
+    type: string
+    default: '_exe_'
+  - name: hang_dump_threshold_sec
+    type: number
+    default: 1200
+  - name: job_label
+    type: string
+    default: ''
+  - name: pool_name
+    type: string
+
+jobs:
+- job: run_test_${{ parameters.test_suite }}_${{ parameters.BUILD_SUFFIX }}
+  displayName: 'Run test ${{ parameters.test_suite }}, build_configuration: ${{ parameters.build_configuration }}, ${{ parameters.GBALLOC_LL_TYPE}}, ARCH_TYPE=${{ parameters.ARCH_TYPE }}, FSANITIZE_TYPE: ${{ parameters.FSANITIZE_TYPE}}, APP_VERIFIER=OFF, MAX_STAGE=${{ parameters.MAX_STAGE }}${{ parameters.job_label }}'
+  dependsOn: build_and_run_tests_${{ parameters.BUILD_SUFFIX }}
+
+  pool:
+    name: ${{ parameters.pool_name }}
+
+  workspace:
+    clean: all
+
+  steps:
+  # The sources hold the c-build-tools scripts the test steps run, and some tests reference source files.
+  - template: common_setup_steps.yml
+    parameters:
+      ARCH_TYPE: ${{ parameters.ARCH_TYPE }}
+      ${{ if ne(parameters.repo_root_override, '') }}:
+        repo_root: ${{ parameters.repo_root_override }}
+
+  # Cleanup appverifier from any previous runs
+  - template : disable_appverifier.yml
+    parameters:
+      ${{ if ne(parameters.repo_root_override, '') }}:
+        repo_root: ${{ parameters.repo_root_override }}
+
+  - template: download_test_inputs.yml
+    parameters:
+      artifact_name: 'test_inputs_${{ parameters.BUILD_SUFFIX }}'
+      repo_root: ${{ coalesce(parameters.repo_root_override, '$(Build.SourcesDirectory)/deps/c-build-tools') }}
+
+  - template : start_logman.yml
+    parameters:
+      ${{ if ne(parameters.repo_root_override, '') }}:
+        repo_root: ${{ parameters.repo_root_override }}
+
+  - template: run_tests_steps.yml
+    parameters:
+      # The test name keeps the CTest results file and test run title apart from those of the other jobs.
+      BUILD_SUFFIX: ${{ parameters.BUILD_SUFFIX }}_${{ parameters.test_suite }}
+      FSANITIZE_TYPE: ${{ parameters.FSANITIZE_TYPE }}
+      build_configuration: ${{ parameters.build_configuration }}
+      ARCH_TYPE: ${{ parameters.ARCH_TYPE }}
+      APP_VERIFIER: 'OFF'
+      repo_root_override: ${{ parameters.repo_root_override }}
+      binary_name_suffix: ${{ parameters.binary_name_suffix }}
+      MAX_STAGE: ${{ parameters.MAX_STAGE }}
+      enable_hang_watchdog: ${{ parameters.enable_hang_watchdog }}
+      hang_watchdog_name_pattern: ${{ parameters.hang_watchdog_name_pattern }}
+      hang_dump_threshold_sec: ${{ parameters.hang_dump_threshold_sec }}
+      run_vstest: false
+      ctest_single_test: ${{ parameters.test_suite }}
+
+  - template : build_teardown_steps.yml
+    parameters:
+      repo_root_override: ${{ parameters.repo_root_override }}
+      ARCH_TYPE: ${{ parameters.ARCH_TYPE }}
+      build_configuration: ${{ parameters.build_configuration }}
+      artifact_name_suffix: ${{ parameters.BUILD_SUFFIX }}_${{ parameters.test_suite }}

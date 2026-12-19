@@ -10,8 +10,12 @@ This folder contains pipeline yml templates for devops pipelines.
   - Builds one configuration on `pool_name` and runs its tests in a separate job on `test_pool_name` (default: `pool_name`), so the tests do not hold a build agent.
   - The build job keeps the id `build_and_run_tests_<BUILD_SUFFIX>`; the test job is `run_tests_<BUILD_SUFFIX>`.
   - `MAX_STAGE: BUILD` emits only the build job. `run_tests_on_build_agent: true` runs the tests in the build job, for repos whose tests need the CMake build tree itself (c-build-tools' own tests run `cmake --build`).
+  - `tests_for_run_int_tests_one_suite` lists CTest tests that each run in their own job, `run_test_<test>_<BUILD_SUFFIX>` (run_int_test_one_suite.yml), in parallel with `run_tests_<BUILD_SUFFIX>`, which leaves them out. Use it for long int tests. It applies when `run_tests_<BUILD_SUFFIX>` runs the int tests with CTest (MAX_STAGE INT_TESTS or ALL, APP_VERIFIER OFF).
 - build_all_flavors.yml
   - Emits build_and_run_tests.yml for every flavor, on `pool_name_x64`/`pool_name_arm64` for the builds and `pool_name_x64_test`/`pool_name_arm64_test` for the tests.
+  - Passes `tests_for_run_int_tests_one_suite` to every flavor.
+- run_int_test_one_suite.yml
+  - The job of build_and_run_tests.yml that downloads the binaries of one configuration and runs one CTest test under the hang watchdog, without VSTest.
 - run_tests_steps.yml
   - The VSTest, CTest and AppVerifier CTest steps of build_and_run_tests.yml, run against an existing build output in `$(Build.BinariesDirectory)`.
 - publish_test_inputs.yml
