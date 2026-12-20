@@ -407,6 +407,34 @@ Please manually resolve the duplicates by:
 2. Or consolidating duplicate requirements if they are truly the same
 ```
 
+### SRS Self-Contained Validation
+
+**Check:** `srs_self_contained`
+
+**Purpose:** Ensures that the text of each requirement in a requirements document (a `.md` file in a `devdoc/`
+directory) does not cite another SRS ID, as in `**SRS_FOO_01_002: [** Same as SRS_FOO_01_001. **]**`.
+
+**Rationale:** Each requirement states its behavior in full, so that it can be read, implemented and tested on its own
+and stays correct when the requirement it pointed to changes.
+
+**Detection:** In the text between `[**` and `**]**`, the check looks for a token `SRS_<MODULE>_<DD>_<DDD>` or
+`<MODULE>_<DD>_<DDD>`, where `<MODULE>` is uppercase letters, digits and underscores starting with an uppercase letter,
+with or without backticks around it. The token must not be preceded or followed by an uppercase letter, a digit or an
+underscore. It reports one error per requirement, at the requirement's line, naming every ID the requirement cites:
+
+```
+  [ERROR] devdoc/foo_requirements.md:12 - SRS_FOO_01_002 cites SRS_FOO_01_001; state the behavior in full instead
+```
+
+A bare `<DD>_<DDD>` (such as the number `10_000`), lowercase identifiers and IDs outside the requirement text (in
+headings, notes or prose) are not reported. Prose references to other sections or functions ("as described above")
+are left to review.
+
+**File Types Checked:** Markdown files (`.md`) in `devdoc/` directories
+
+**Fix Mode:** None; only the author can state the cited behavior, so the check reports the requirement even with
+`--fix`.
+
 ### Unit Test Spec Tag Validation
 
 **Script:** `scripts/validate_test_spec_tags.ps1`

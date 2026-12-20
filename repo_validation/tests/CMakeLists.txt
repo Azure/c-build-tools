@@ -25,6 +25,7 @@ add_subdirectory(validate_no_backticks_in_srs)
 add_subdirectory(validate_c_build_tools_ref)
 add_subdirectory(validate_srs_format)
 add_subdirectory(validate_md_table_alignment)
+add_subdirectory(validate_srs_self_contained)
 
 # Building the solution (as the gate does) also builds the targets that other targets depend on, such as the
 # detection targets, which fail on purpose. These targets run only through CTest.
@@ -54,6 +55,7 @@ if(run_unittests)
         c_build_tools_ref
         srs_format
         md_table_alignment
+        srs_self_contained
     )
 
     # Register passing and failing tests for each check
