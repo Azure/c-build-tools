@@ -14,6 +14,7 @@ mod no_vld_include;
 mod requirements_naming;
 mod srs_consistency;
 mod srs_format;
+mod srs_self_contained;
 mod srs_uniqueness;
 mod test_spec_tags;
 
@@ -60,6 +61,7 @@ pub fn all_checks() -> Vec<Box<dyn Check>> {
         Box::new(aaa_comments::AaaComments::new()),
         Box::new(srs_consistency::SrsConsistency::new()),
         Box::new(srs_format::SrsFormat::new()),
+        Box::new(srs_self_contained::SrsSelfContained::new()),
         Box::new(c_build_tools_ref::CBuildToolsRef::new()),
     ]
 }
